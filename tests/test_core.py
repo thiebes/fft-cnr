@@ -393,7 +393,7 @@ class TestGeneralizedGaussianFit:
         assert result.amplitude == pytest.approx(1.0)
         assert result.amplitude_se == pytest.approx(expected_se)
 
-    @pytest.mark.parametrize("scale", [1e-3, 1e3])
+    @pytest.mark.parametrize("noise_sd", [0.003, 0.3])
     @pytest.mark.parametrize(
         "relative_gain, expected_se",
         [
@@ -403,19 +403,23 @@ class TestGeneralizedGaussianFit:
             (1e-7, 0.2),
         ],
     )
-    def test_second_start_margin(self, scale, relative_gain, expected_se):
+    def test_second_start_margin(self, noise_sd, relative_gain, expected_se):
         """The second fit replaces the first only when its sum of squared
         residuals is lower by more than a relative 1e-9 (_GG_SECOND_START_RTOL).
-        The two mocked fits differ only in baseline, shifted by the small amount
-        that lowers the residual by ``relative_gain``. The gains bracket the
-        margin by a factor of 100 on each side, so the test fails if the margin
-        moves outside roughly 1e-11 to 1e-7. The profile is scaled by 1e-3 and
-        1e3 so that an absolute margin of 1e-9 fails one of the two scales."""
+        The first mocked fit's baseline is off by the noise SD, and the second
+        differs from it only in baseline, shifted by the small amount that lowers
+        the residual by ``relative_gain``. The gains bracket the margin by a
+        factor of 100 on each side, so the test fails if the margin moves outside
+        roughly 1e-11 to 1e-7. The fit compares residuals of the profile divided
+        by its range, so scaling the profile cannot tell a relative margin from an
+        absolute one; the noise level relative to the feature can. At a noise SD
+        of 0.003 the normalized residual is about 1e-3, so an absolute margin of
+        1e-9 would refuse the 1e-7 gain."""
         N = 64
         x = np.arange(N, dtype=float)
-        first_popt = np.array([scale, 31.5, 8.0, 0.05 * scale, 2.0])
-        y = self._gen_gaussian(x, first_popt - np.array([0.0, 0.0, 0.0, 0.05 * scale, 0.0]))
-        y = y + np.random.default_rng(0).normal(0, 0.05 * scale, N)
+        first_popt = np.array([1.0, 31.5, 8.0, noise_sd, 2.0])
+        y = self._gen_gaussian(x, first_popt - np.array([0.0, 0.0, 0.0, noise_sd, 0.0]))
+        y = y + np.random.default_rng(0).normal(0, noise_sd, N)
         residual = y - self._gen_gaussian(x, first_popt)
         total, ssr = np.sum(residual), np.sum(residual**2)
         # sum((r - e)**2) = ssr - 2 e total + N e**2. The root of smaller magnitude,
@@ -505,20 +509,16 @@ class TestScaleCovariance:
 
     @pytest.mark.parametrize("shape, cnr", SHAPES_AND_CNRS)
     def test_power_of_two_factor_is_bit_identical(self, shape, cnr):
-        """Covers kept fits, the fallback of a fit that fails at curve_fit's
-        evaluation limit (shape 4 at CNR 1), and the noise and interval outputs."""
+        """Covers kept fits, the fallback of a fit that does not converge (shape 4
+        at CNR 1), and the noise and interval outputs."""
         y = self._profile(shape, cnr)
         reference = self._scaled_fields(fft_cnr(y, fit_model="generalized_gaussian"), 1.0)
         for factor in self.POWER_OF_TWO:
             scaled = self._scaled_fields(fft_cnr(factor * y, fit_model="generalized_gaussian"), factor)
             np.testing.assert_equal(scaled, reference)
 
-    @pytest.mark.parametrize(
-        "shape, cnr", [case for case in SHAPES_AND_CNRS if case != (4.0, 1)]
-    )
+    @pytest.mark.parametrize("shape, cnr", SHAPES_AND_CNRS)
     def test_other_factors_agree_to_fit_tolerance(self, shape, cnr):
-        """Shape 4 at CNR 1 is left out: its fit stops at curve_fit's evaluation
-        limit, where rounding alone decides whether it fails or converges."""
         y = self._profile(shape, cnr)
         reference = self._scaled_fields(fft_cnr(y, fit_model="generalized_gaussian"), 1.0)
         for factor in self.OTHER_FACTORS:
@@ -581,7 +581,8 @@ class TestScaleCovariance:
     def test_cutoff_independent_of_noise_level(self, noise_sd):
         """The floor that keeps an empty spectral bin finite scales with the
         spectrum, so the cutoff found at a noise SD of 1 is found again at a noise
-        SD of 1e-6 and 1e-8."""
+        SD of 1e-6 and 1e-8. On these profiles the fixed floor of 0.4.2 moved the
+        cutoff at 1e-8; the 1e-6 case checks that the fix holds there too."""
         clean = np.exp(-0.5 * ((np.arange(256) - 127.5) / 10.0) ** 2)
         for seed in range(20):
             y = 5.0 * clean + np.random.default_rng([46, seed]).normal(0, 1, 256)
