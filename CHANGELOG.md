@@ -38,18 +38,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   matches `pyproject.toml` fails the job instead of being resolved again.
 - Generalized-Gaussian results change at low CNR at every data scale, because
   the fit now runs on normalized data (see Fixed). On simulated profiles at
-  unit peak (200 per condition), the median CNR from a nominal CNR of 5 upward
-  is unchanged to four decimals, and at most 1.5% of profiles move by more than
-  0.1%. At a nominal CNR of 3 and below, the fit chooses between nearly equal
-  minima, and the change moves 0.5% to 35% of profiles by more than 0.1% and the
-  medians by up to 2.6%. Among fits that moved by more than 0.1%, the new fit
+  unit peak (200 per condition), the median CNR over the nominal CNR moves by
+  1e-4 or less from a nominal CNR of 5 upward, and at most 1.5% of profiles move
+  by more than 0.1%. At a nominal CNR of 3 and below, the fit chooses between
+  nearly equal minima, and the change moves 0.5% to 35% of profiles by more than
+  0.1% and the median CNR by up to 0.026 times the nominal CNR (2.2% of the
+  median). Among fits that moved by more than 0.1%, the new fit
   has the lower residual in 50% to 80% of profiles. At ordinary noise levels the
   peak path, the matched filter, the noise model, and their intervals are
   unchanged: `scripts/compare_release_outputs.py --ref v0.4.2` finds all 752
   peak-path and 724 matched-filter runs bit-identical. Its generalized-Gaussian
-  runs differ, as this change intends, so the script exits 1 on them; with
-  `--allow-fit-changes` it counts a moved fit with a higher residual as a
-  failure. Kept fits of the wrong sign on narrow records stay as rare: with
+  runs differ, as this change intends, so the script exits 1 on them. With
+  `--allow-fit-changes` it accepts only a moved fit whose residual is lower by
+  more than the second-start margin, so 674 of its 744 generalized-Gaussian runs
+  still fail; that mode does not check this change. Kept fits of the wrong sign on narrow records stay as rare: with
   `scripts/validate_record_width.py --trials 2000`, 3 of 6000 at +/-2 and at
   +/-2.5 SD at CNR 5, and 3 of 6000 at +/-1.5 SD at CNR 8 (1, 2, and 4 of 6000
   on 0.4.2).
@@ -63,14 +65,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its minimum, and at other scales it took a different path. On simulated
   profiles (N 256, Gaussian and shape-1 features at nominal CNR 2, 5, and 20,
   600 profiles), multiplying the data by 3e-4 changed the CNR by more than 0.1%
-  in 11% of Gaussian and 28% of shape-1 profiles at CNR 2 (by up to 23%), and
-  at 1e-8 by up to 66%. The fit now runs on the profile minus its median,
-  divided by its range, and scales the amplitude, baseline, and standard error
-  back. A power-of-two factor gives bit-identical results, and other factors
-  from 1e-8 to 1e8 agree to 1e-4 in the CNR. The amplitude standard error of a
-  cusped fit (shape below 1) still varies with the units by up to about 5%,
-  because the covariance at a cusp depends on where the center falls between
-  samples; fits of shape 1 and above agree to about 1e-5.
+  in 11% of Gaussian and 28% of shape-1 profiles at CNR 2 (by up to 23%). The
+  fit now runs on the profile minus its median, divided by its peak-to-peak
+  range, and scales the amplitude, baseline, and standard error back. A
+  power-of-two factor gives bit-identical results, and other factors from 1e-8
+  to 1e8 agree to 1e-4 in the CNR. The amplitude standard error of a cusped fit
+  (shape below 1) can still vary with the units, by up to 5% in the same
+  simulation at a factor of 3e-4, because the covariance at a cusp depends on
+  where the center falls between samples; for fits of shape 1 and above it
+  agrees to 1e-4 or better.
 - The knee detection's floor on the log spectrum scales with the spectrum. The
   fixed floor of 2.2e-16 moved the cutoff, on every amplitude path, when the
   noise standard deviation was below about 1e-6 in the units of the data: in 4%
@@ -82,8 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README "Kinetic traces": rerun with the same seeds on the normalized fit. The
   generalized-Gaussian lifetime of the weak long-lived component at initial CNR
   10 reads 2.8% short, against 3.4% before. A control run of 0.4.2 on the same
-  processor reproduces 3.4%, so the change comes from the fit; it lies inside
-  both runs' 95% intervals. The section's other generalized-Gaussian figures are
+  processor reproduces 3.4%, so the change comes from the fit; the change lies
+  inside both runs' 95% intervals. The section's other generalized-Gaussian figures are
   unchanged at their rounding.
 - README "Accuracy", "Profile length", and "Confidence intervals": rerun on the
   normalized fit. Every generalized-Gaussian figure is unchanged at its
@@ -119,11 +122,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and +/-2 SD. The paragraph gives the share of fits that fall back to the peak
   method at +/-2.5 and +/-3 SD.
 - The 0.4.2 Fixed entry gives record-width figures from 1800 profiles per
-  condition. At 6000 (pooled over three record designs, one of which runs at
-  +/-1.6 and +/-2.4 SD where the label says +/-1.5 and +/-2.5 SD), a few kept
-  fits still have the wrong sign on the narrower records, where 0.4.2 reported
-  none: 1 of 6000 at +/-2 SD and 2 of 6000 at +/-2.5 SD at CNR 5, and 4 of
-  6000 at +/-1.5 SD at CNR 8. The median from CNR 8 reaches 1.031 at +/-3 SD,
+  condition. At 6000 on 0.4.2 (pooled over three record designs, one of which
+  runs at +/-1.6 and +/-2.4 SD where the label says +/-1.5 and +/-2.5 SD), a
+  few kept fits still have the wrong sign on the narrower records, where 0.4.2
+  reported none: 1 of 6000 at +/-2 SD and 2 of 6000 at +/-2.5 SD at CNR 5, and
+  4 of 6000 at +/-1.5 SD at CNR 8. The median from CNR 8 reaches 1.031 at +/-3 SD,
   just over the 3% the entry states. It reads 0.96 at CNR 13 and +/-2 SD
   (0.97 in the entry), and 0.97 to 1.04 at CNR 5 from +/-2.5 to +/-4 SD (0.97
   to 1.06 in the entry).

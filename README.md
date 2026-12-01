@@ -181,13 +181,13 @@ Two alternatives are available:
   second start keeps the fit from converging to a dip of the wrong sign at an
   edge when the feature fills most of the record, where the median lies on the
   feature. The fit runs on the profile minus its median, divided by its
-  peak-to-peak range, so a change of units leaves the CNR unchanged to about
-  1e-4. The fit can still degenerate, most often on noise-dominated profiles,
-  for example into a flat-topped model as wide as the profile whose amplitude
-  and baseline cancel. The fit is refused at any CNR if
-  its amplitude exceeds twice the data's peak-to-peak range, its width is
-  pinned at the profile length, or its center is pinned at its bound, half a
-  profile length outside the data. The estimate then falls back to the peak
+  peak-to-peak range, so multiplying the data by any factor from 1e-8 to 1e8
+  leaves the CNR unchanged to about 1e-4. The fit can still degenerate, most
+  often on noise-dominated profiles, for example into a flat-topped model as
+  wide as the profile whose amplitude and baseline cancel. The fit is refused
+  at any CNR if its amplitude exceeds twice the data's peak-to-peak range, its
+  width is pinned at the profile length, or its center is pinned at its bound,
+  half a profile length outside the data. The estimate then falls back to the peak
   method, and `diagnostics["gaussian_fit_rejection_reason"]` names the reason.
   `diagnostics["gaussian_fit_params"]` is then absent, as it is when the fit
   does not converge. A feature whose peak sits at the edge of the profile can
