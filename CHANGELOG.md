@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scripts/validate_roi_auto.py`: the width of the `roi="auto"` window, and
   the amplitude of the peak method with and without it, beside explicit bounds
   and the matched filter.
+- Tests that pin the results' independence of the data's units. On the
+  generalized-Gaussian path, a power-of-two factor gives bit-identical results,
+  including the noise level, the intervals, and the fallback of a fit that does
+  not converge, and factors from 1e-8 to 1e8 agree to the fit's tolerance,
+  including the refusal reason. The peak path, the matched filter, and the noise
+  model agree to rounding at those factors, and the cutoff is the same at noise
+  levels of 1, 1e-6, and 1e-8.
 
 ### Changed
 
@@ -29,9 +36,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The test jobs of the CI and publish workflows install with `uv sync --locked`,
   and the docs job runs with `uv run --locked`, so a lockfile that no longer
   matches `pyproject.toml` fails the job instead of being resolved again.
+- Generalized-Gaussian results change at low CNR at every data scale, because
+  the fit now runs on normalized data (see Fixed). On simulated profiles at
+  unit peak (200 per condition), the median CNR from a nominal CNR of 5 upward
+  is unchanged to four decimals, and at most 1.5% of profiles move by more than
+  0.1%. At a nominal CNR of 3 and below, the fit chooses between nearly equal
+  minima, and the change moves 0.5% to 35% of profiles by more than 0.1% and the
+  medians by up to 2.6%. Among fits that moved by more than 0.1%, the new fit
+  has the lower residual in 50% to 80% of profiles. At ordinary noise levels the
+  peak path, the matched filter, the noise model, and their intervals are
+  unchanged: `scripts/compare_release_outputs.py --ref v0.4.2` finds all 752
+  peak-path and 724 matched-filter runs bit-identical. Its generalized-Gaussian
+  runs differ, as this change intends, so the script exits 1 on them; with
+  `--allow-fit-changes` it counts a moved fit with a higher residual as a
+  failure. Kept fits of the wrong sign on narrow records stay as rare: with
+  `scripts/validate_record_width.py --trials 2000`, 3 of 6000 at +/-2 and at
+  +/-2.5 SD at CNR 5, and 3 of 6000 at +/-1.5 SD at CNR 8 (1, 2, and 4 of 6000
+  on 0.4.2).
+
+### Fixed
+
+- The generalized-Gaussian fit no longer depends on the units of the data.
+  curve_fit's gradient tolerance is absolute, and the fit's parameters mix
+  quantities that scale with the data (amplitude, baseline) with ones that do
+  not (center, width, shape). On data with small values the fit stopped before
+  its minimum, and at other scales it took a different path. On simulated
+  profiles (N 256, Gaussian and shape-1 features at nominal CNR 2, 5, and 20,
+  600 profiles), multiplying the data by 3e-4 changed the CNR by more than 0.1%
+  in 11% of Gaussian and 28% of shape-1 profiles at CNR 2 (by up to 23%), and
+  at 1e-8 by up to 66%. The fit now runs on the profile minus its median,
+  divided by its range, and scales the amplitude, baseline, and standard error
+  back. A power-of-two factor gives bit-identical results, and other factors
+  from 1e-8 to 1e8 agree to 1e-4 in the CNR. The amplitude standard error of a
+  cusped fit (shape below 1) still varies with the units by up to about 5%,
+  because the covariance at a cusp depends on where the center falls between
+  samples; fits of shape 1 and above agree to about 1e-5.
+- The knee detection's floor on the log spectrum scales with the spectrum. The
+  fixed floor of 2.2e-16 moved the cutoff, on every amplitude path, when the
+  noise standard deviation was below about 1e-6 in the units of the data: in 4%
+  of simulated profiles at a noise SD of 5e-8 to 5e-7, and in 36% at 5e-10 to
+  5e-9.
 
 ### Documentation
 
+- README "Kinetic traces": rerun with the same seeds on the normalized fit. The
+  generalized-Gaussian lifetime of the weak long-lived component at initial CNR
+  10 reads 2.8% short, against 3.4% before. A control run of 0.4.2 on the same
+  processor reproduces 3.4%, so the change comes from the fit; it lies inside
+  both runs' 95% intervals. The section's other generalized-Gaussian figures are
+  unchanged at their rounding.
+- README "Accuracy", "Profile length", and "Confidence intervals": rerun on the
+  normalized fit. Every generalized-Gaussian figure is unchanged at its
+  rounding except the ratio of the reported amplitude standard error to the
+  amplitude scatter at CNR 2, which reads 0.83 at N 256 and 512 (0.82 and 0.83
+  before).
 - The README links to `LICENSE`, `CITATION.cff`, `CONTRIBUTING.md`, and
   `CODE_OF_CONDUCT.md` by absolute GitHub URL. Relative links do not resolve on
   PyPI, and `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` are not in the sdist.
