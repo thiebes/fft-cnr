@@ -251,7 +251,10 @@ def _break_knee_loglog(
     kmin = max(1, int(guard[0] * K))
     kmax = max(kmin + 2, int(guard[1] * K))
     x = np.log(np.arange(1, K + 1))
-    y = np.log(P[1:] + eps)
+    # The floor that keeps an empty bin finite scales with the spectrum, so the
+    # knee does not depend on the units of the data.
+    peak_power = float(np.max(P[1:]))
+    y = np.log(P[1:] + eps * (peak_power if peak_power > 0 else 1.0))
     best_aic, best_k = np.inf, max(kmin, int(0.25 * K))
     for k in range(kmin, kmax):
         x1, y1 = x[:k], y[:k]
@@ -615,6 +618,14 @@ def _fit_generalized_gaussian_amplitude(
     ``_GG_SECOND_START_RTOL``, so where both starts reach the same minimum the
     first fit is kept unchanged.
 
+    The fit runs on the profile minus its median, divided by its range, and the
+    amplitude, baseline, and standard error are scaled back. curve_fit's gradient
+    tolerance is absolute, and its parameters mix quantities that scale with the
+    data (amplitude, baseline) with ones that do not (center, width, shape), so
+    without this the point where the fit stops depends on the units of the data.
+    Multiplying a profile by a power of two gives the same normalized profile bit
+    for bit, and any other factor gives it to within rounding.
+
     Parameters
     ----------
     x : np.ndarray
@@ -638,8 +649,13 @@ def _fit_generalized_gaussian_amplitude(
         z = np.abs((xg - center) / sigma)
         return amplitude * np.exp(-0.5 * z ** shape) + baseline
 
-    baseline_init = float(np.median(x))
-    residual = x - baseline_init
+    offset = float(np.median(x))
+    spread = float(np.ptp(x))
+    scale = spread if spread > 0 else 1.0
+    y = (x - offset) / scale
+
+    baseline_init = float(np.median(y))
+    residual = y - baseline_init
     peak_idx = int(np.argmax(np.abs(residual)))
     amplitude_init = float(residual[peak_idx])
     center_init = float(peak_idx)
@@ -648,7 +664,8 @@ def _fit_generalized_gaussian_amplitude(
 
     starts = (
         [amplitude_init, center_init, sigma_init, baseline_init, 2.0],
-        [float(read_amplitude), float(read_idx), sigma_init, float(read_baseline), 2.0],
+        [float(read_amplitude) / scale, float(read_idx), sigma_init,
+         (float(read_baseline) - offset) / scale, 2.0],
     )
     bounds = (
         [-np.inf, _GG_CENTER_MIN_TO_LENGTH * N, 0.5, -np.inf, 0.5],
@@ -659,23 +676,23 @@ def _fit_generalized_gaussian_amplitude(
     best = None
     for p0 in starts:
         try:
-            popt, pcov = curve_fit(_gen_gaussian, x_grid, x, p0=p0, bounds=bounds)
+            popt, pcov = curve_fit(_gen_gaussian, x_grid, y, p0=p0, bounds=bounds)
         except (RuntimeError, ValueError):
             continue
-        ssr = float(np.sum((x - _gen_gaussian(x_grid, *popt)) ** 2))
+        ssr = float(np.sum((y - _gen_gaussian(x_grid, *popt)) ** 2))
         if ssr < best_ssr * (1.0 - _GG_SECOND_START_RTOL):
             best_ssr, best = ssr, (popt, pcov)
     if best is None:
         return np.nan, np.nan, {}
     popt, pcov = best
     fit_params = {
-        "amplitude": float(popt[0]),
+        "amplitude": float(popt[0]) * scale,
         "center": float(popt[1]),
         "sigma": float(popt[2]),
-        "baseline": float(popt[3]),
+        "baseline": offset + float(popt[3]) * scale,
         "shape": float(popt[4]),
     }
-    return fit_params["amplitude"], float(np.sqrt(pcov[0, 0])), fit_params
+    return fit_params["amplitude"], float(np.sqrt(pcov[0, 0])) * scale, fit_params
 
 
 # Degenerate generalized-Gaussian fits on noise-dominated profiles. A fitted

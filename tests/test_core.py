@@ -288,7 +288,9 @@ class TestGeneralizedGaussianFit:
         the baseline at the median. The second is the peak read (``_peak_read``):
         the signed excursion of the low-pass reconstruction from the edge level,
         at its location, with the baseline at that edge level (the mean of the
-        outer N // 4 samples). Both use width N/10, shape 2, and the same bounds."""
+        outer N // 4 samples). Both use width N/10, shape 2, and the same bounds.
+        Amplitudes and baselines are in the units the fit works in: the profile
+        minus its median, divided by its range."""
         profile = self._record_filling_profiles()[3]
         N = profile.size
         fits, reads = [], []
@@ -307,16 +309,17 @@ class TestGeneralizedGaussianFit:
         assert len(fits) == 2 and len(reads) == 1
         first, second = (np.asarray(call["p0"]) for call in fits)
 
-        median = np.median(profile)
+        median, spread = np.median(profile), np.ptp(profile)
         k = int(np.argmax(np.abs(profile - median)))
         assert first[1] == k
-        assert first[0] == pytest.approx(profile[k] - median, rel=1e-12)
-        assert first[3] == pytest.approx(median, rel=1e-12)
+        assert first[0] == pytest.approx((profile[k] - median) / spread, rel=1e-12)
+        assert first[3] == pytest.approx(0.0, abs=1e-12)
 
         read_baseline, read_excursion, read_idx = reads[0]
+        assert read_excursion[read_idx] == fft_cnr(profile).amplitude
         assert second[1] == read_idx
-        assert second[0] == read_excursion[read_idx] == fft_cnr(profile).amplitude
-        assert second[3] == read_baseline
+        assert second[0] == pytest.approx(read_excursion[read_idx] / spread, rel=1e-12)
+        assert second[3] == pytest.approx((read_baseline - median) / spread, rel=1e-12)
         margin = N // 4
         edge_level = np.mean(np.concatenate([profile[:margin], profile[-margin:]]))
         assert read_baseline == pytest.approx(edge_level, rel=1e-12)
@@ -334,14 +337,26 @@ class TestGeneralizedGaussianFit:
         return amplitude * np.exp(-0.5 * np.abs((x - center) / sigma) ** shape) + baseline
 
     @staticmethod
-    def _two_fit_side_effect(first, second):
-        """Mocked curve_fit results whose covariances differ (SE 0.1 and 0.2), so
-        the reported standard error shows which fit was kept. An exception in
-        place of a popt makes that call raise it, as a fit that fails."""
+    def _in_fit_units(popt, profile):
+        """``popt`` in the units the fit works in: the profile minus its median,
+        divided by its range. Center, width, and shape do not change."""
+        offset, spread = np.median(profile), np.ptp(profile)
+        amplitude, center, sigma, baseline, shape = popt
+        return np.array([amplitude / spread, center, sigma, (baseline - offset) / spread, shape])
+
+    @classmethod
+    def _two_fit_side_effect(cls, first, second, profile):
+        """Mocked curve_fit results, given in the units of ``profile`` and
+        returned in the fit's units, whose covariances give standard errors of
+        0.1 and 0.2 in the units of ``profile``, so the reported standard error
+        shows which fit was kept. An exception in place of a popt makes that call
+        raise it, as a fit that fails."""
+        spread = np.ptp(profile)
         side_effect = []
         for popt, se in ((first, 0.1), (second, 0.2)):
-            side_effect.append(popt if isinstance(popt, Exception)
-                               else (popt, np.eye(5) * se**2))
+            side_effect.append(
+                popt if isinstance(popt, Exception)
+                else (cls._in_fit_units(popt, profile), np.eye(5) * (se / spread) ** 2))
         return side_effect
 
     @pytest.mark.parametrize(
@@ -371,7 +386,7 @@ class TestGeneralizedGaussianFit:
             "value error": ValueError("infeasible start"),
         }
         y = self._gen_gaussian(x, popts["true"])
-        side_effect = self._two_fit_side_effect(popts[first], popts[second])
+        side_effect = self._two_fit_side_effect(popts[first], popts[second], y)
         with patch("fft_cnr.core.curve_fit", side_effect=side_effect):
             result = fft_cnr(y, fit_model="generalized_gaussian")
         assert result.diagnostics["amplitude_method"] == "generalized_gaussian_fit"
@@ -409,7 +424,7 @@ class TestGeneralizedGaussianFit:
         second_popt = first_popt + np.array([0.0, 0.0, 0.0, shift, 0.0])
         achieved = 1.0 - np.sum((y - self._gen_gaussian(x, second_popt)) ** 2) / ssr
         assert achieved == pytest.approx(relative_gain, rel=1e-3)
-        side_effect = self._two_fit_side_effect(first_popt, second_popt)
+        side_effect = self._two_fit_side_effect(first_popt, second_popt, y)
         with patch("fft_cnr.core.curve_fit", side_effect=side_effect):
             result = fft_cnr(y, fit_model="generalized_gaussian")
         assert result.diagnostics["amplitude_method"] == "generalized_gaussian_fit"
@@ -429,12 +444,149 @@ class TestGeneralizedGaussianFit:
         assert _degenerate_gaussian_fit_reason(dict(zip(names, passes_screen)), y) is None
         assert np.sum((y - self._gen_gaussian(x, at_bound)) ** 2) < np.sum(
             (y - self._gen_gaussian(x, passes_screen)) ** 2)
-        side_effect = self._two_fit_side_effect(passes_screen, at_bound)
+        side_effect = self._two_fit_side_effect(passes_screen, at_bound, y)
         with patch("fft_cnr.core.curve_fit", side_effect=side_effect):
             result = fft_cnr(y, fit_model="generalized_gaussian")
         assert result.diagnostics["amplitude_method"] == "generalized_gaussian_fit_fallback"
         assert result.diagnostics["gaussian_fit_rejection_reason"] == "center_at_bound"
         assert "gaussian_fit_params" not in result.diagnostics
+
+
+class TestScaleCovariance:
+    """Multiplying a profile by a constant c multiplies the amplitude, its
+    standard error, the noise level, and the fit's amplitude and baseline by c,
+    and leaves the CNR, its interval, the cutoff, the amplitude method, and the
+    fit's center, width, and shape unchanged. A power-of-two factor gives
+    bit-identical results. Other factors agree to ``_fit_rtol``: on these
+    profiles the largest deviation is 1e-6 from CNR 2 up, and 6e-4 at CNR 1,
+    where the minimum is shallow and the fit's stopping point varies with
+    rounding."""
+
+    N = 128
+    POWER_OF_TWO = (2.0**-30, 2.0**-10, 2.0**12, 2.0**30)
+    OTHER_FACTORS = (1e-8, 3e-4, 1e-2, 1e2, 1e8)
+    SHAPES_AND_CNRS = [(shape, cnr) for shape in (2.0, 1.0, 4.0) for cnr in (1, 2, 5, 20, 100)]
+
+    @staticmethod
+    def _fit_rtol(cnr):
+        return 1e-2 if cnr < 2 else 1e-5
+
+    @classmethod
+    def _profile(cls, shape, cnr):
+        """Centered generalized Gaussian of peak 1 and the FWHM of a Gaussian of
+        SD 6 samples, in white noise of SD 1 / cnr (cnr is the nominal CNR)."""
+        x = np.arange(cls.N, dtype=float)
+        fwhm = 2 * 6.0 * np.sqrt(2 * np.log(2))
+        width = fwhm / (2 * (2 * np.log(2)) ** (1 / shape))
+        clean = np.exp(-0.5 * np.abs((x - (cls.N - 1) / 2) / width) ** shape)
+        seed = [44, int(10 * shape), cnr]
+        return clean + np.random.default_rng(seed).normal(0, 1 / cnr, cls.N)
+
+    @staticmethod
+    def _scaled_fields(result, factor):
+        """Every output divided by ``factor`` to the power it scales with."""
+        params = result.diagnostics.get("gaussian_fit_params", {})
+        return {
+            "cnr": result.cnr,
+            "cnr_ci95": result.cnr_ci95,
+            "amplitude": result.amplitude / factor,
+            "amplitude_se": result.amplitude_se / factor,
+            "noise_rms": result.noise_rms / factor,
+            "noise_ci95": tuple(v / factor for v in result.noise_ci95),
+            "cutoff_index": result.cutoff_index,
+            "amplitude_method": result.diagnostics["amplitude_method"],
+            "rejection_reason": result.diagnostics.get("gaussian_fit_rejection_reason"),
+            "fit_amplitude": params.get("amplitude", np.nan) / factor,
+            "fit_baseline": params.get("baseline", np.nan) / factor,
+            "fit_center": params.get("center", np.nan),
+            "fit_sigma": params.get("sigma", np.nan),
+            "fit_shape": params.get("shape", np.nan),
+        }
+
+    @pytest.mark.parametrize("shape, cnr", SHAPES_AND_CNRS)
+    def test_power_of_two_factor_is_bit_identical(self, shape, cnr):
+        """Covers kept fits, the fallback of a fit that fails at curve_fit's
+        evaluation limit (shape 4 at CNR 1), and the noise and interval outputs."""
+        y = self._profile(shape, cnr)
+        reference = self._scaled_fields(fft_cnr(y, fit_model="generalized_gaussian"), 1.0)
+        for factor in self.POWER_OF_TWO:
+            scaled = self._scaled_fields(fft_cnr(factor * y, fit_model="generalized_gaussian"), factor)
+            np.testing.assert_equal(scaled, reference)
+
+    @pytest.mark.parametrize(
+        "shape, cnr", [case for case in SHAPES_AND_CNRS if case != (4.0, 1)]
+    )
+    def test_other_factors_agree_to_fit_tolerance(self, shape, cnr):
+        """Shape 4 at CNR 1 is left out: its fit stops at curve_fit's evaluation
+        limit, where rounding alone decides whether it fails or converges."""
+        y = self._profile(shape, cnr)
+        reference = self._scaled_fields(fft_cnr(y, fit_model="generalized_gaussian"), 1.0)
+        for factor in self.OTHER_FACTORS:
+            scaled = self._scaled_fields(fft_cnr(factor * y, fit_model="generalized_gaussian"), factor)
+            for name in ("cutoff_index", "amplitude_method", "rejection_reason"):
+                assert scaled[name] == reference[name], (factor, name)
+            for name in ("noise_rms", "noise_ci95"):
+                np.testing.assert_allclose(scaled[name], reference[name], rtol=1e-12)
+            for name in ("cnr", "cnr_ci95", "amplitude", "amplitude_se", "fit_amplitude",
+                         "fit_baseline", "fit_center", "fit_sigma", "fit_shape"):
+                np.testing.assert_allclose(scaled[name], reference[name], rtol=self._fit_rtol(cnr),
+                                           err_msg=f"{name} at factor {factor}")
+
+    @pytest.mark.parametrize(
+        "seed, center_scale, reason",
+        [
+            (125, None, "amplitude_exceeds_data_range"),
+            (108, None, "amplitude_exceeds_data_range"),
+            (4137, 20.0, "center_at_bound"),
+        ],
+    )
+    def test_refusal_reason_independent_of_scale(self, seed, center_scale, reason):
+        """The CNR-0.3 frames of the refusal tests in TestEdgeCases are refused
+        for the same reason, and fall back to the same peak read, at every scale."""
+        if center_scale is None:
+            grid = np.linspace(-6, 6, 241)
+            clean = 0.3 * np.exp(-0.5 * grid**2)
+        else:
+            x = np.arange(241, dtype=float)
+            clean = 0.3 * np.exp(-0.5 * ((x - 120.0) / center_scale) ** 2)
+        y = clean + np.random.default_rng(seed).normal(0, 1, clean.size)
+        reference = fft_cnr(y, fit_model="generalized_gaussian")
+        assert reference.diagnostics["gaussian_fit_rejection_reason"] == reason
+        for factor in self.POWER_OF_TWO + self.OTHER_FACTORS:
+            result = fft_cnr(factor * y, fit_model="generalized_gaussian")
+            assert result.diagnostics["gaussian_fit_rejection_reason"] == reason, factor
+            assert result.cnr == pytest.approx(reference.cnr, rel=1e-12)
+
+    @pytest.mark.parametrize("path", ["peak", "matched_filter", "noise_model"])
+    def test_peak_matched_filter_and_noise_model_scale_exactly(self, path):
+        """These paths are linear in the profile, so every output agrees to
+        rounding at any factor."""
+        clean = np.exp(-0.5 * ((np.arange(self.N) - 63.5) / 6.0) ** 2)
+        y = 5.0 * clean + np.random.default_rng(45).normal(0, 1, self.N)
+        options = {"peak": {}, "matched_filter": {"template": clean},
+                   "noise_model": {"estimate_noise_model": True}}[path]
+        reference = fft_cnr(y, **options)
+        for factor in self.OTHER_FACTORS:
+            result = fft_cnr(factor * y, **options)
+            assert result.cutoff_index == reference.cutoff_index
+            assert result.cnr == pytest.approx(reference.cnr, rel=1e-12)
+            assert result.amplitude == pytest.approx(factor * reference.amplitude, rel=1e-12)
+            assert result.noise_rms == pytest.approx(factor * reference.noise_rms, rel=1e-12)
+            if reference.noise_model is not None:
+                assert result.noise_model.read == pytest.approx(
+                    factor * reference.noise_model.read, rel=1e-9)
+                assert result.noise_model.signal_dependent == reference.noise_model.signal_dependent
+
+    @pytest.mark.parametrize("noise_sd", [1e-8, 1e-6])
+    def test_cutoff_independent_of_noise_level(self, noise_sd):
+        """The floor that keeps an empty spectral bin finite scales with the
+        spectrum, so the cutoff found at a noise SD of 1 is found again at a noise
+        SD of 1e-6 and 1e-8."""
+        clean = np.exp(-0.5 * ((np.arange(256) - 127.5) / 10.0) ** 2)
+        for seed in range(20):
+            y = 5.0 * clean + np.random.default_rng([46, seed]).normal(0, 1, 256)
+            assert fft_cnr(noise_sd * y).cutoff_index == fft_cnr(y).cutoff_index, seed
+
 
 class TestPeakMethod:
     """Tests for the non-parametric peak amplitude estimation path."""
