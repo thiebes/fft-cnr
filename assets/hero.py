@@ -94,7 +94,8 @@ Kw = len(Pxx) - 1
 kmin = max(1, int(guard[0] * Kw))
 kmax = max(kmin + 2, int(guard[1] * Kw))
 bx_log = np.log(np.arange(1, Kw + 1))
-by_log = np.log(Pxx[1:] + eps)
+peak_power = float(np.max(Pxx[1:]))
+by_log = np.log(Pxx[1:] + eps * (peak_power if peak_power > 0 else 1.0))
 
 
 def _line(xs, ys):

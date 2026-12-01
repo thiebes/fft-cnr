@@ -180,12 +180,14 @@ Two alternatives are available:
   excursion of the smoothed profile from the edge baseline, with its sign). The
   second start keeps the fit from converging to a dip of the wrong sign at an
   edge when the feature fills most of the record, where the median lies on the
-  feature. The fit can still degenerate, most often on
-  noise-dominated profiles, for example into a flat-topped model as wide as the
-  profile whose amplitude and baseline cancel. The fit is refused at any CNR if
-  its amplitude exceeds twice the data's peak-to-peak range, its width is
-  pinned at the profile length, or its center is pinned at its bound, half a
-  profile length outside the data. The estimate then falls back to the peak
+  feature. The fit runs on the profile minus its median, divided by its
+  peak-to-peak range, so multiplying the data by any factor from 1e-8 to 1e8
+  leaves the CNR unchanged to about 1e-4. The fit can still degenerate, most
+  often on noise-dominated profiles, for example into a flat-topped model as
+  wide as the profile whose amplitude and baseline cancel. The fit is refused
+  at any CNR if its amplitude exceeds twice the data's peak-to-peak range, its
+  width is pinned at the profile length, or its center is pinned at its bound,
+  half a profile length outside the data. The estimate then falls back to the peak
   method, and `diagnostics["gaussian_fit_rejection_reason"]` names the reason.
   `diagnostics["gaussian_fit_params"]` is then absent, as it is when the fit
   does not converge. A feature whose peak sits at the edge of the profile can
@@ -245,7 +247,7 @@ the fast lifetime.
 | ------------------------- | ------------------------- | ------------------------- |
 | Matched filter | within 0.1% | within 0.6% |
 | Peak method, `amplitude` | 6.7% / 2.4% long | 71% / 56% long |
-| Generalized Gaussian fit | within 0.2% | 3.4% short / 1.3% long |
+| Generalized Gaussian fit | within 0.2% | 2.8% short / 1.3% long |
 
 A single-exponential fit with a constant offset to the magnitude trace returns
 a false offset of 15% of the initial amplitude at an initial CNR of 10 and 7%
@@ -559,7 +561,7 @@ amplitude on the peak and matched-filter methods. Two limits remain. On the
 peak method at CNR=2 the maximum of the noisy reconstruction biases the CNR
 10--19% high, which no standard error can absorb; below CNR=3 the matched
 filter is the better choice. On the generalized-Gaussian method at CNR=2 the
-fit covariance understates the amplitude scatter (their ratio is 0.82 to 0.83),
+fit covariance understates the amplitude scatter (their ratio is 0.83),
 so the interval covers 0.92 to 0.93 instead of 0.95.
 
 These figures are for a feature centered in the profile. On the peak method the
@@ -617,7 +619,7 @@ offset and 4.3 times at 1000 counts. `cnr` itself is unaffected by an offset.
 
 If you use fft-cnr in published work, please cite it with the concept DOI below,
 which always resolves to the latest release, and report the version you used
-(`pip install fft-cnr==0.4.2`).
+(`pip install fft-cnr==0.4.3`).
 
 > Joseph J. Thiebes. fft-cnr: FFT-based contrast-to-noise ratio estimation from
 > a single frame. Zenodo. https://doi.org/10.5281/zenodo.20691435
@@ -626,7 +628,7 @@ which always resolves to the latest release, and report the version you used
 @software{thiebes_fft_cnr,
   author    = {Thiebes, Joseph J.},
   title     = {fft-cnr: FFT-based contrast-to-noise ratio estimation from a single frame},
-  version   = {0.4.2},
+  version   = {0.4.3},
   year      = {2026},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.20691435},
