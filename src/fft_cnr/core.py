@@ -58,15 +58,15 @@ class NoiseModel:
         Fitted noise variance at ``baseline``: ``gain * baseline`` plus the
         unclipped intercept. Most samples sit near the baseline, so this
         anchors the fitted line where the data constrain it, not at zero
-        signal, where a detector offset makes the true intercept negative.
-        Derived as ``gain * baseline + read**2`` when not given. It is
-        unclipped, so when the true variance at the baseline is small against
-        its estimation error (a baseline near zero counts with a small read
-        floor) it is zero or negative on a sizeable share of profiles: the
-        floor variance is then not resolved from zero. Treat a non-positive
-        value as zero when forming a floor-referenced level, which makes the
-        floor-referenced CNR ``|amplitude| / sqrt(baseline_variance)`` of that
-        profile unbounded.
+        signal, where a detector offset makes the intercept of the underlying
+        line negative. Derived as ``gain * baseline + read**2`` when not
+        given. It is unclipped, so when the noise variance at the baseline is
+        small against its estimation error (a baseline near zero counts with a
+        small read floor) it is zero or negative on a sizeable share of
+        profiles: the floor variance is then not resolved from zero. Treat a
+        non-positive value as zero when forming a floor-referenced level,
+        which makes the floor-referenced CNR
+        ``|amplitude| / sqrt(baseline_variance)`` of that profile unbounded.
     """
 
     read: float
@@ -97,8 +97,9 @@ class NoiseModel:
         a small read floor) and the signal term does not lift it above zero.
 
         A feature that reaches the outer quarters of the profile raises the
-        edge baseline and lowers the peak-path amplitude, so ``peak_snr``
-        reads low by about the amplitude's shortfall (see ``cnr_ci95``).
+        edge baseline and lowers the peak estimator's amplitude, so
+        ``peak_snr`` reads low by about the amplitude's shortfall (see
+        ``cnr_ci95``).
         """
         variance = self.baseline_variance + np.maximum(self.gain, 0.0) * amplitude
         if not variance > 0:
@@ -119,25 +120,26 @@ class CNREstimate:
         ``cnr -/+ 1.96 * sqrt(amplitude_se**2 / noise_rms**2 +
         amplitude**2 * se_noise**2 / noise_rms**4)``, with ``se_noise`` the
         half-width of ``noise_ci95`` divided by 1.96. It treats the amplitude
-        and noise estimates as independent. On the peak path it also assumes
-        the feature has decayed within the outer quarters of the profile,
-        where the baseline is read; a feature that reaches them, for example
-        at the profile edge, is read low and the interval does not cover that
-        bias.
+        and noise estimates as independent. For the peak estimator it also
+        assumes the feature has decayed within the outer quarters of the
+        profile, where the baseline is read; a feature that reaches them, for
+        example at the profile edge, is read low and the interval does not
+        cover that bias.
     amplitude : float
-        Estimated signal amplitude, signed on every path: negative for a
-        downward (absorption / dark-contrast) feature on the peak and
-        generalized-Gaussian paths, and on the matched-filter path for a
-        feature of the opposite sign to the template. ``cnr`` uses its
-        magnitude.
+        Estimated signal amplitude, signed for every estimator. The peak
+        estimator and the generalized-Gaussian fit read a downward
+        (absorption / dark-contrast) feature as negative, and the
+        matched-filter estimator reads a feature of the opposite sign to the
+        template as negative. ``cnr`` uses its magnitude.
     amplitude_se : float
-        Standard error of the amplitude estimate (NaN if unavailable). On the
-        matched-filter path it is the exact standard error of the projection;
-        on the default peak path, the exact standard error of the read given
-        its location (the low-pass reconstruction at the peak minus the edge
-        baseline). Both use white noise of level ``noise_rms``, or the fitted
-        photon-transfer variance when ``estimate_noise_model`` finds
-        signal-dependent noise. On the generalized-Gaussian path it comes from
+        Standard error of the amplitude estimate (NaN if unavailable). For the
+        matched-filter estimator it is the exact standard error of the
+        projection; for the default peak estimator, the exact standard error
+        of the read given its location (the low-pass reconstruction at the
+        peak minus the edge baseline). Both use white noise of level
+        ``noise_rms``, or the fitted photon-transfer variance when
+        ``estimate_noise_model`` finds signal-dependent noise. For the
+        generalized-Gaussian fit it comes from
         the fit covariance, which understates the scatter near CNR 2. The peak
         value is conditional on the read location, which moves under noise at
         low CNR, and at any CNR for a feature at the profile edge; it also
@@ -182,15 +184,15 @@ class CNREstimate:
     def amplitude_snr(self) -> float:
         """Matched-filter signal-to-noise ratio, amplitude over its standard error.
 
-        Defined only on the matched-filter (``template``) path, where the
-        standard error is the exact standard error of the projection (see
-        ``amplitude_se``). It is NaN on every other path. The peak-path
+        Defined only for the matched-filter (``template``) estimator, where
+        the standard error is the exact standard error of the projection (see
+        ``amplitude_se``). It is NaN for the other two. The peak estimator's
         standard error is conditional on the read location, which moves under
         noise at low CNR, and the generalized-Gaussian standard error is
         scaled by the fit residual rather than by the noise level, so neither
         ratio has the meaning of the matched-filter ratio and the values are
-        not comparable. Those paths still expose ``amplitude_se`` directly for
-        any caller that wants the raw ratio.
+        not comparable. Both still expose ``amplitude_se`` directly for any
+        caller that wants the raw ratio.
         """
         is_matched = self.diagnostics.get("amplitude_method") == "matched_filter"
         if is_matched and np.isfinite(self.amplitude_se):
@@ -293,9 +295,9 @@ def _noise_band_dof(
     The noise variance estimate is the quadratic form ``x' W P W x / N`` in
     the profile ``x``, with ``W`` the diagonal taper and ``P`` the projector
     onto the rFFT bins at and above ``kc_full``. For Gaussian noise with
-    per-sample variances ``V`` (diagonal), its mean is proportional to
-    ``tr(W P W V)`` and its variance to ``2 tr((W P W V)**2)``, so the
-    chi-squared distribution with the same relative variance has
+    per-sample variances ``V`` (diagonal), the estimate's mean is proportional
+    to ``tr(W P W V)`` and the estimate's variance to ``2 tr((W P W V)**2)``,
+    so the chi-squared distribution with the same relative variance has
     ``nu = tr(P U)**2 / tr((P U)**2)`` degrees of freedom, with
     ``U = W V W``. Both traces are evaluated in the frequency domain, where
     ``U`` acts as a circular convolution: the first is the kept-bin count
@@ -465,7 +467,7 @@ def _spectral_decomposition(
     # Low-pass reconstruction of the signal via spectral low-pass filter:
     # FFT the original (pre-window) demeaned signal, zero the noise
     # frequencies, and inverse FFT.  The window used for PSD estimation is
-    # not applied here so that the reconstruction preserves the true peak
+    # not applied here so that the reconstruction preserves the peak
     # height.  Computed for every amplitude method: the peak method reads
     # its peak from it, and the noise-model detectors bin the
     # high-frequency residual by it.
@@ -774,12 +776,12 @@ def _degenerate_gaussian_fit_reason(fit_params: dict, x: np.ndarray) -> str | No
 _LOWFREQ_OFFPEAK_HALFWIDTH_FRAC = 0.25
 _LOWFREQ_DOMINANCE_THRESHOLD = 2.5
 
-# Peak-path sign ambiguity: the largest-magnitude read picks one feature, but a
-# competing excursion of the opposite sign of more than this fraction of the
-# chosen magnitude could flip the amplitude (and its sign) under noise/baseline
-# jitter. A localized rival is not low-frequency baseline structure, so it would
-# not trip the lowfreq guard; this flag surfaces the switch the off-peak ratio
-# cannot.
+# Peak-estimator sign ambiguity: the largest-magnitude read picks one feature,
+# but a competing excursion of the opposite sign of more than this fraction of
+# the chosen magnitude could flip the amplitude (and its sign) under
+# noise/baseline jitter. A localized rival is not low-frequency baseline
+# structure, so it would not trip the lowfreq guard; this flag surfaces the
+# switch the off-peak ratio cannot.
 _AMPLITUDE_SIGN_AMBIGUOUS_FRAC = 0.5
 
 # Auto-roi window sizing: half-width is the feature's half-prominence width
@@ -805,8 +807,8 @@ def _peak_read(x_raw: np.ndarray, x_lp_raw: np.ndarray) -> tuple[float, np.ndarr
     The baseline is the mean of the outer ``N // 4`` samples at each end of the
     raw profile. The read location is the largest-magnitude excursion of the
     low-pass reconstruction from that baseline, so a negative (absorption /
-    dark-contrast) feature is read with its sign. Shared by the peak path and
-    the second start of the generalized-Gaussian fit.
+    dark-contrast) feature is read with its sign. Shared by the peak estimator
+    and the second start of the generalized-Gaussian fit.
     """
     margin = max(1, x_raw.size // 4)
     baseline = float(np.mean(np.concatenate([x_raw[:margin], x_raw[-margin:]])))
@@ -815,7 +817,7 @@ def _peak_read(x_raw: np.ndarray, x_lp_raw: np.ndarray) -> tuple[float, np.ndarr
 
 
 def _peak_read_weights(N: int, peak_idx: int, kc_full: int, margin: int) -> np.ndarray:
-    """Weights ``a`` with the peak-path amplitude equal to ``a' x``.
+    """Weights ``a`` with the peak estimator's amplitude equal to ``a' x``.
 
     The peak read is the low-pass reconstruction at ``peak_idx`` minus the
     mean of the ``margin`` samples at each end of the raw profile. The
@@ -1071,9 +1073,9 @@ def fft_cnr(
         the result as ``noise_model``.  Works with every amplitude method.
         When the gain is significant (``signal_dependent`` True), the fitted
         variance replaces the white-noise forms in ``noise_ci95``,
-        ``amplitude_se`` (peak and matched-filter paths), and ``cnr_ci95``,
-        which under shot noise would otherwise undercover. Adds a Monte Carlo
-        cost of about 200 re-runs of the spectral decomposition.
+        ``amplitude_se`` (peak and matched-filter estimators), and
+        ``cnr_ci95``, which under shot noise would otherwise undercover. Adds
+        a Monte Carlo cost of about 200 re-runs of the spectral decomposition.
     rng : numpy.random.Generator or None
         Random generator for the noise-model null calibration.  None
         (default) uses a fixed seed, so repeated calls on the same input
@@ -1092,7 +1094,7 @@ def fft_cnr(
         ratio of 2.5). A true flag means smooth baseline or fringe structure
         dominates the profile, so the reported CNR may reflect baseline power
         rather than the peak; narrow the estimate with ``roi``. The ratio is
-        NaN on the matched-filter (``template``) path, where the template
+        NaN for the matched-filter (``template``) estimator, where the template
         defines the signal and the off-peak statistic does not apply.
 
         The peak method, and the generalized-Gaussian method when its fit
@@ -1101,7 +1103,7 @@ def fft_cnr(
         feature's magnitude rivals it, so the largest-magnitude read could
         switch features (and flip the amplitude sign) under noise. It is False
         on a kept generalized-Gaussian fit, which the flag does not test, and
-        on the matched-filter path, where the template fixes the feature.
+        for the matched-filter estimator, where the template fixes the feature.
 
         When ``fit_model="generalized_gaussian"`` refuses a degenerate fit, the
         diagnostics carry ``gaussian_fit_rejection_reason``, naming the reason:
@@ -1218,12 +1220,13 @@ def fft_cnr(
         # White-noise matched filter: project the windowed, demeaned data onto
         # the windowed template.  The earlier version whitened by the full data
         # power spectrum, but that spectrum is signal-contaminated in the signal
-        # band, which inflated the standard error (and hence cnr_ci95) on this
-        # path.  For the broadband-white noise the package targets, the optimal
-        # weighting is flat.  With a taper (the default), the projection's
-        # variance is at least that of the untapered projection: about the
-        # same for a narrow centered feature, larger for a wide one or one near
-        # the profile edge.  Its standard error follows in closed form.
+        # band, which inflated the standard error (and hence cnr_ci95) for this
+        # estimator.  For the broadband-white noise the package targets, the
+        # optimal weighting is flat.  With a taper (the default), the
+        # projection's variance is at least that of the untapered projection:
+        # about the same for a narrow centered feature, larger for a wide one
+        # or one near the profile edge.  Its standard error follows in closed
+        # form.
         tw = t * w
         xw = x * w
         denom = float(np.sum(tw * tw))

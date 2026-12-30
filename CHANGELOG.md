@@ -40,17 +40,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `estimate_noise_model` replaces the white-noise interval. The docstring
   called it exact for white Gaussian noise.
 - `CNREstimate.amplitude` and the README return table: the amplitude is signed
-  on every path, the matched filter included, and `cnr` takes its magnitude.
-  The docstring said it was signed on the peak and generalized-Gaussian paths,
-  and the table on the peak path.
+  for every estimator, the matched filter included, and `cnr` takes its
+  magnitude. The docstring said it was signed only for the peak estimator and
+  the generalized-Gaussian fit, and the table only for the peak estimator.
 - `template`: the docstring says, as README "Amplitude estimation" does, that
   another feature in the profile shifts the matched-filter amplitude in
   proportion to the area under it, and that explicit `roi` bounds that exclude
   it remove the shift.
 - `CNREstimate.amplitude_snr` and the matched-filter comment in `fft_cnr`: the
-  matched filter weights the projection flat, so it is not whitened, and with
-  a taper, the default, its white-noise variance is at least that of the
-  untapered projection. The peak-path standard error is exact given the read
+  matched filter weights the projection flat, so it is not whitened, and with a
+  taper, the default, its white-noise variance is at least that of the untapered
+  projection. The peak estimator's standard error is exact given the read
   location, as `amplitude_se` states, and `amplitude_snr` is NaN there because
   that location moves under noise at low CNR. The docstring called the matched
   filter whitened and efficient and the peak standard error uncharacterized.
@@ -97,10 +97,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The comment on the intervals' per-sample variance, the docstring of
   `scripts/validate_interval_coverage.py`, and a test docstring no longer call
   the white-noise forms exact or the matched filter efficient. Two other test
-  docstrings say that `amplitude_snr` does not use the peak-path and
-  generalized-Gaussian standard errors, which both paths still report; they
+  docstrings say that `amplitude_snr` does not use the standard errors of the
+  peak estimator and the generalized-Gaussian fit, which both still report; they
   said the errors were not exposed. The photon-transfer fit's docstring places
   the boundary bin in the residual's band.
+- The README, `docs/quickstart.md`, the docstrings, and the comments use one
+  set of terms: "nominal" for a simulation's input value in place of "true"
+  (defined at first use in the README), "noise variance" where a bare
+  "variance" could be read otherwise, "width" for a feature's width in place of
+  "SD" or "standard deviation" (for a Gaussian the width sigma is its standard
+  deviation), "estimator" for the three amplitude options in place of "path"
+  ("peak estimator", "matched-filter estimator", "generalized-Gaussian fit"),
+  and "noise-induced CNR floor" in place of "false floor". Argument names and
+  diagnostics keys do not change.
 
 None of these corrections changes a computed value.
 
