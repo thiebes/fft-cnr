@@ -11,9 +11,10 @@ sphinx:
   configuration: docs/conf.py
   fail_on_warning: true
 
+# Install from uv.lock, so the hosted build uses the versions CI tests.
 python:
   install:
-    - method: pip
-      path: .
-      extra_requirements:
+    - method: uv
+      command: sync
+      extras:
         - docs

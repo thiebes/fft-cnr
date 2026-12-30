@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that accepts docutils 0.23, needs Python 3.13. The lockfile now holds only
   docutils 0.23.2. The docs workflow runs Sphinx on Python 3.13 explicitly.
   The package itself still supports Python 3.10.
+- Read the Docs installs the `docs` extra with `uv sync` from `uv.lock`, in
+  place of a pip install of `.[docs]` that resolved the dependencies afresh, so
+  the hosted documentation builds with the locked versions.
 
 ### Documentation
 
