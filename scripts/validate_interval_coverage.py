@@ -26,7 +26,7 @@ Four checks, all with seeded generators:
    calibration ratios (mean reported standard error over empirical standard
    deviation) of the amplitude, the noise level, and the CNR.
 3. The same quantities under Poisson shot noise, where the white-noise forms
-   are not exact, with and without ``estimate_noise_model``. With it, the
+   do not apply, with and without ``estimate_noise_model``. With it, the
    intervals use the fitted photon-transfer variance when the detector finds
    signal-dependent noise (``diagnostics["interval_noise"]``).
 4. Over a grid of background level and CNR under shot noise, how often that

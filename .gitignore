@@ -28,7 +28,7 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# Validation (lives in fft-cnr-paper repo)
+# Validation (machine-local)
 validation/
 
 # Documentation build

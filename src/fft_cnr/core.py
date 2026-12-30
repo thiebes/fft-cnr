@@ -149,12 +149,13 @@ class CNREstimate:
         itself (the tapered, band-limited power of the full record, reported
         as ``diagnostics["dof"]``). Given the signal/noise boundary and white
         Gaussian noise, the interval is exact with ``window="none"`` apart from
-        a relative offset of at most 1/N in the variance. The offset arises
-        because the kept-bin fraction that rescales the estimate counts the
-        zero-frequency and Nyquist bins as whole bins, though each holds one
-        real spectral component rather than two. With a taper, the degrees of
-        freedom match the first two moments of the estimate, so the interval
-        is approximate.
+        a relative offset in the variance of at most 1/N over the boundaries
+        the default ``cutoff_guard`` allows. The offset arises because the
+        kept-bin fraction that rescales the estimate counts the zero-frequency
+        bin and, for even N, the highest-frequency (Nyquist) bin as whole bins,
+        though each holds one real spectral component rather than two. With a
+        taper, the degrees of freedom match the first two moments of the
+        estimate, so the interval is approximate.
     cutoff_index : int
         Spectral index separating signal from noise.
     diagnostics : dict
@@ -175,11 +176,11 @@ class CNREstimate:
 
     @property
     def amplitude_snr(self) -> float:
-        """Matched-filter signal-to-noise ratio: amplitude over its standard error.
+        """Matched-filter signal-to-noise ratio, amplitude over its standard error.
 
         Defined only on the matched-filter (``template``) path, where the
-        standard error is the exact standard error of the tapered projection
-        (see ``amplitude_se``). It is NaN on every other path. The peak-path
+        standard error is the exact standard error of the projection (see
+        ``amplitude_se``). It is NaN on every other path. The peak-path
         standard error is conditional on the read location, which moves under
         noise at low CNR, and the generalized-Gaussian standard error is
         scaled by the fit residual rather than by the noise level, so neither
@@ -304,10 +305,12 @@ def _noise_band_dof(
     band. Unequal variances lower it.
 
     The form ignores the level subtracted before the taper (the record mean,
-    or on the Tukey path the edge level), a rank-one change. Over the
-    boundaries the default knee search can return, it moves the degrees of
-    freedom by under 0.6% from N = 28, under 0.25% from N = 64, and under
-    0.01% from N = 128.
+    or on the Tukey path the edge level), a rank-one change. For white noise
+    and the default taper (Tukey, ``tukey_alpha=0.25``), over the boundaries
+    the default knee search can return, omitting the level moves the degrees
+    of freedom by under 0.6% from N = 28, under 0.25% from N = 64, and under
+    0.01% from N = 128. Without a taper it leaves them unchanged at every N,
+    and with the Hann window from N = 24.
 
     Parameters
     ----------
@@ -769,9 +772,9 @@ _LOWFREQ_DOMINANCE_THRESHOLD = 2.5
 # Peak-path sign ambiguity: the largest-magnitude read picks one feature, but a
 # competing excursion of the opposite sign of more than this fraction of the
 # chosen magnitude could flip the amplitude (and its sign) under noise/baseline
-# jitter.
-# A localized rival is not low-frequency baseline structure, so it would not trip
-# the lowfreq guard; this flag surfaces the switch the off-peak ratio cannot.
+# jitter. A localized rival is not low-frequency baseline structure, so it would
+# not trip the lowfreq guard; this flag surfaces the switch the off-peak ratio
+# cannot.
 _AMPLITUDE_SIGN_AMBIGUOUS_FRAC = 0.5
 
 # Auto-roi window sizing: half-width is the feature's half-prominence width
@@ -859,15 +862,15 @@ def _lowfreq_offpeak_ratio(x_lp: np.ndarray, sigma: float) -> float:
     A localized peak sits on a flat baseline, so the low-pass reconstruction
     is flat away from the peak; a smooth baseline (or fringe) carries
     low-frequency structure across the whole profile. This statistic is the
-    RMS deviation of ``x_lp`` from its median over the off-peak samples, in
-    units of ``sigma``. The off-peak samples lie farther from the largest
+    RMS deviation of the off-peak samples of ``x_lp`` about their own median,
+    in units of ``sigma``. The off-peak samples lie farther from the largest
     excursion than a quarter of the profile or 1.1 times the feature's full
     width at half prominence, whichever is larger. It is near zero for a
     clean peak (the off-peak region is just the in-band tail of the white
     noise) and large when a baseline dominates, independent of the peak
     amplitude, so it flags the peakless-baseline case without false-flagging
     a genuinely small peak. It cannot separate a peak whose width approaches
-    the profile length from a baseline -- the two are indistinguishable in a
+    the profile length from a baseline; the two are indistinguishable in a
     single frame (see ``NoiseModel``).
 
     The excluded zone is scaled to the feature's own width (with a fixed
@@ -990,8 +993,9 @@ def fft_cnr(
 
     Uses unitary FFT normalization, AIC-based objective selection of the
     signal/noise cutoff on a Welch PSD, degrees of freedom of the noise
-    estimate from the full-record noise band, white-noise matched-filter
-    amplitude estimation, and analytical confidence intervals.
+    estimate from the full-record noise band, and analytical confidence
+    intervals. The amplitude comes from a spectral peak read (the default), a
+    generalized-Gaussian fit, or a white-noise matched filter.
 
     Parameters
     ----------
@@ -1074,9 +1078,9 @@ def fft_cnr(
         Dataclass containing CNR, amplitude, noise, confidence intervals,
         and diagnostic information. On the localized-peak methods (``peak`` and
         ``generalized_gaussian``) the diagnostics carry
-        ``lowfreq_offpeak_ratio`` -- the RMS deviation, about its median, of
-        the low-frequency structure away from the peak, in units of the noise
-        RMS -- and the boolean ``lowfreq_dominated`` (true above an off-peak
+        ``lowfreq_offpeak_ratio`` (the RMS deviation of the off-peak
+        low-frequency structure about its own median, in units of the noise
+        RMS) and the boolean ``lowfreq_dominated`` (true above an off-peak
         ratio of 2.5). A true flag means smooth baseline or fringe structure
         dominates the profile, so the reported CNR may reflect baseline power
         rather than the peak; narrow the estimate with ``roi``. The ratio is
@@ -1180,10 +1184,10 @@ def fft_cnr(
             fallback_cut_frac=fallback_cut_frac,
         )
 
-    # Per-sample noise variance for the intervals. The white-noise forms are
-    # exact when the noise is white; when the detector finds signal-dependent
-    # noise, the fitted photon-transfer variance replaces them in the noise
-    # degrees of freedom and in the amplitude standard error.
+    # Per-sample noise variance for the intervals. The white-noise forms
+    # assume white noise; when the detector finds signal-dependent noise, the
+    # fitted photon-transfer variance replaces them in the noise degrees of
+    # freedom and in the amplitude standard error.
     variance = None
     if noise_model is not None and noise_model.signal_dependent:
         variance = np.clip(
@@ -1208,10 +1212,10 @@ def fft_cnr(
         # power spectrum, but that spectrum is signal-contaminated in the signal
         # band, which inflated the standard error (and hence cnr_ci95) on this
         # path.  For the broadband-white noise the package targets, the optimal
-        # weighting is flat.  This projection is tapered, so its variance is
-        # above that of the untapered projection: by little for a narrow
-        # centered feature, by more for a wide one or one near the profile
-        # edge.  Its standard error follows in closed form.
+        # weighting is flat.  With a taper (the default), the projection's
+        # variance is at least that of the untapered projection: about the
+        # same for a narrow centered feature, larger for a wide one or one near
+        # the profile edge.  Its standard error follows in closed form.
         tw = t * w
         xw = x * w
         denom = float(np.sum(tw * tw))

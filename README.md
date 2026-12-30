@@ -131,7 +131,7 @@ content that overlaps the noise band will also bias the CNR estimate.
 ## Amplitude estimation
 
 By default (`fit_model=None` or `"peak"`), `fft_cnr` removes the high-frequency
-noise components (by zeroing frequencies above the signal/noise boundary) and
+noise components (by zeroing frequencies from the signal/noise boundary up) and
 reads the peak of the resulting smoothed profile, measured above a baseline
 estimated from the outer quarter of the profile on each side. This works for any
 profile shape and assumes nothing about its functional form. If the signal
@@ -180,16 +180,17 @@ Two alternatives are available:
   excursion of the smoothed profile from the edge baseline, with its sign). The
   second start guards against the fit converging to a dip of the wrong sign at
   an edge when the feature fills most of the record, where the median lies on
-  the feature; on narrow records such fits are rare but still occur (see the
-  0.4.3 changelog). The fit runs on the profile minus its median, divided by its
-  peak-to-peak range, so multiplying the data by any factor from 1e-8 to 1e8
-  leaves the CNR unchanged to about 1e-4. The fit can still degenerate, most
-  often on noise-dominated profiles, for example into a flat-topped model as
-  wide as the profile whose amplitude and baseline cancel. The fit is refused
-  at any CNR if its amplitude exceeds twice the data's peak-to-peak range, its
-  width is pinned at the profile length, or its center is pinned at its bound,
-  half a profile length outside the data. The estimate then falls back to the peak
-  method, and `diagnostics["gaussian_fit_rejection_reason"]` names the reason.
+  the feature; on narrow records such fits are rare but still occur
+  (`scripts/validate_record_width.py` counts them). The fit runs on the profile
+  minus its median, divided by its peak-to-peak range, so multiplying the data
+  by any factor from 1e-8 to 1e8 leaves the CNR unchanged to about 1e-4. The
+  fit can still degenerate, most often on noise-dominated profiles, for example
+  into a flat-topped model as wide as the profile whose amplitude and baseline
+  cancel. The fit is refused at any CNR if its amplitude exceeds twice the
+  data's peak-to-peak range, its width is pinned at the profile length, or its
+  center is pinned at its bound, half a profile length outside the data. The
+  estimate then falls back to the peak method, and
+  `diagnostics["gaussian_fit_rejection_reason"]` names the reason.
   `diagnostics["gaussian_fit_params"]` is then absent, as it is when the fit
   does not converge. A feature whose peak sits at the edge of the profile can
   also meet the center condition. In validation at CNR 3 and above, the
@@ -364,12 +365,12 @@ baseline the peak-method `cnr` can stay high even for a profile with no peak.
 Two tools address this:
 
 - `diagnostics["lowfreq_dominated"]` (with the underlying
-  `lowfreq_offpeak_ratio`) is true when the RMS deviation of the low-frequency
-  structure away from the peak, about its median, exceeds 2.5 times the noise
-  RMS. It marks profiles where the reported `cnr` may reflect baseline power
-  rather than the peak. The flag is set on the peak and generalized-Gaussian
-  methods and is not set on the matched-filter path, where the template defines
-  the signal.
+  `lowfreq_offpeak_ratio`) is true when the RMS deviation of the off-peak
+  low-frequency structure about its own median exceeds 2.5 times the noise RMS.
+  It marks profiles where the reported `cnr` may reflect baseline power rather
+  than the peak. The flag is set on the peak and generalized-Gaussian methods
+  and is not set on the matched-filter path, where the template defines the
+  signal.
 - `roi` restricts the estimate to a window around the peak, removing off-center
   baseline structure. Pass explicit `(start, stop)` bounds, or `"auto"` to size
   a window to the peak. `"auto"` locates the largest feature, so pass explicit

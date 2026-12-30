@@ -3,7 +3,7 @@
 The figure shows what ``fft_cnr`` does as a mechanism, not just a result. The
 left panel is the measured profile in real space; the right panel is its power
 spectrum, where the method finds the knee that separates signal from noise.
-Zeroing the bins above the knee and inverting gives the smooth reconstruction
+Zeroing the bins from the knee up and inverting gives the smooth reconstruction
 whose peak, divided by the noise RMS, is the CNR.
 
 Every annotated number is read from a real ``fft_cnr`` run on the demo profile

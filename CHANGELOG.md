@@ -7,62 +7,86 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Tests that pin the documented scope of `amplitude_sign_ambiguous`: it is
+  evaluated when a generalized-Gaussian fit falls back to the peak read, and
+  is False on a kept fit even beside an opposite-sign rival that sets it on
+  the peak method. A test also pins the rounding of the default Welch segment
+  length to an even number.
+
 ### Changed
 
-- The `docs` extra installs only on Python 3.13 and later. docutils 0.23.1
-  and later fix two advisories, TeX injection in the LaTeX writer and
-  unescaped image alt text in the HTML writers, and the first Sphinx release
-  that accepts them, 9.2.0, needs Python 3.13. The lockfile now holds only
-  docutils 0.23.2. The package itself still supports Python 3.10.
+- The `docs` extra installs only on Python 3.13 and later. Sphinx and
+  myst-parser depend on docutils, whose releases from 0.23.1 fix two
+  advisories (TeX injection in the LaTeX writer and unescaped image alt text
+  in the HTML writers), and Sphinx 9.2.0, the first release that accepts
+  docutils 0.23, needs Python 3.13. The lockfile now holds only docutils
+  0.23.2. The docs workflow runs Sphinx on Python 3.13 explicitly, and
+  `CONTRIBUTING.md` gives the command that builds the documentation. The
+  package itself still supports Python 3.10.
 
 ### Documentation
 
-Corrections to docstrings, code comments, and the README, so that they
-describe what the code does. No computed value changes.
-
 - `CNREstimate.noise_ci95`: under white Gaussian noise the noise interval is
-  exact only with `window="none"`, and there up to a relative offset of at most
-  1/N in the variance, because the kept-bin fraction counts the zero-frequency
-  and Nyquist bins as whole bins. With a taper, the default, the degrees of
-  freedom match the first two moments of the estimate, so the interval is
-  approximate. The docstring called it exact for white Gaussian noise.
+  exact only with `window="none"`, and there up to a relative offset in the
+  variance of at most 1/N over the boundaries the default `cutoff_guard`
+  allows, because the kept-bin fraction counts the zero-frequency bin and, for
+  even N, the highest-frequency (Nyquist) bin as whole bins. With a taper, the
+  default, the degrees of freedom match the first two moments of the estimate,
+  so the interval is approximate. The docstring called it exact for white
+  Gaussian noise.
 - `CNREstimate.amplitude_snr` and the matched-filter comment in `fft_cnr`: the
-  matched filter projects the tapered profile onto the tapered template, so it
-  is neither whitened nor efficient; its white-noise variance is above that of
-  the untapered projection. The peak-path standard error is exact given the
-  read location, as `amplitude_se` states, and `amplitude_snr` is NaN there
-  because that location moves under noise at low CNR. The docstring called the
-  peak standard error uncharacterized.
-- `amplitude_sign_ambiguous` (`fft_cnr` Returns): the flag is evaluated on the
-  peak method and on a generalized-Gaussian fit that falls back to the peak
-  read, and is False on a kept fit. It is set when the opposite-sign rival
-  exceeds half the chosen magnitude, so a rival of exactly half does not set
-  it.
+  matched filter weights the projection flat, so it is not whitened, and with
+  a taper, the default, its white-noise variance is at least that of the
+  untapered projection. The peak-path standard error is exact given the read
+  location, as `amplitude_se` states, and `amplitude_snr` is NaN there because
+  that location moves under noise at low CNR. The docstring called the matched
+  filter whitened and efficient and the peak standard error uncharacterized.
+- `CNREstimate.amplitude_snr`: the summary line no longer opens with a phrase
+  and a colon, which the API reference read as a type and left out of the
+  page.
+- `amplitude_sign_ambiguous` (`fft_cnr` Returns and the comment on its
+  threshold): the flag is evaluated on the peak method and on a
+  generalized-Gaussian fit that falls back to the peak read, and is False on a
+  kept fit. It is set when the opposite-sign rival exceeds half the chosen
+  magnitude, so a rival of exactly half does not set it.
 - `welch_nperseg`: the default segment length, `max(16, N//8)`, is raised by
   one if odd (also in the README parameter table), and gives 14 or 15 Welch
   segments from N = 128, 7 at N = 64, and 3 at N = 32. The docstring said
   about 15 at any length.
-- README "How it works", step 4: the bin at the signal/noise boundary belongs to
-  the noise band; only the bins below it are set to zero.
+- README "How it works", step 4, and "Amplitude estimation": the bin at the
+  signal/noise boundary belongs to the noise band. The noise estimate zeroes
+  only the bins below it, and the low-pass reconstruction zeroes the bins from
+  it up.
 - `fit_model` and README "Amplitude estimation": the second start of the
   generalized-Gaussian fit guards against a wrong-sign fit of a feature that
   fills most of the record. On narrow records such fits are rare but still
   occur, as the 0.4.3 entry reports.
-- `fft_cnr` summary: the Welch PSD only locates the signal/noise boundary, and
-  the degrees of freedom of the noise interval come from the full-record noise
-  band.
-- The degrees-of-freedom calculation of the noise interval omits the level
-  subtracted before the taper. Recomputed over the boundaries the default knee
-  search can return, the omission moves the degrees of freedom by under 0.6%
-  from N = 28, under 0.25% from N = 64, and under 0.01% from N = 128; the
-  docstring gave at most about 1% and under 0.3%.
+- `fft_cnr` summary: the Welch PSD only locates the signal/noise boundary, the
+  degrees of freedom of the noise interval come from the full-record noise
+  band, and the matched filter is one of three amplitude methods.
+- Degrees of freedom of the noise interval (the docstring of the helper that
+  computes them): the calculation omits the level subtracted before the taper.
+  For white noise and the default taper (Tukey, `tukey_alpha=0.25`), over the
+  boundaries the default knee search can return, the omission moves the
+  degrees of freedom by under 0.6% from N = 28, under 0.25% from N = 64, and
+  under 0.01% from N = 128. Without a taper it leaves them unchanged, and with
+  the Hann window from N = 24. The docstring gave at most about 1% and under
+  0.3%.
 - `lowfreq_offpeak_ratio` (`fft_cnr` Returns, the helper that computes it, and
   README "Low-frequency baseline and structured background"): the statistic is
-  the RMS deviation of the low-pass reconstruction about its median, over the
-  samples farther from the largest excursion than a quarter of the profile or
-  1.1 times the feature's half-prominence width, whichever is larger. The
-  documentation called it the RMS of the off-peak structure, which on the
-  demeaned profile would be large even for a clean peak at high CNR.
+  the RMS deviation of the off-peak samples of the low-pass reconstruction
+  about their own median. The off-peak samples lie farther from the largest
+  excursion than a quarter of the profile or 1.1 times the feature's full
+  width at half prominence, whichever is larger. The documentation called it
+  the RMS of the off-peak structure, which on the demeaned profile would be
+  large even for a clean peak at high CNR.
+- The comment on the intervals' per-sample variance, the docstring of
+  `scripts/validate_interval_coverage.py`, and two test docstrings no longer
+  call the white-noise forms exact or the matched filter efficient.
+
+None of these corrections changes a computed value.
 
 ## [0.4.3] - 2026-12-01
 

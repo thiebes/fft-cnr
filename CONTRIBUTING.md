@@ -24,6 +24,15 @@ uv sync --group dev
 pytest
 ```
 
+## Building the documentation
+
+The `docs` extra installs only on Python 3.13 and later, so name that version
+when building the documentation (uv installs it if needed):
+
+```bash
+uv run --python 3.13 --extra docs sphinx-build -W -b html docs docs/_build/html
+```
+
 ## Submitting changes
 
 1. Fork the repository and create a branch from `main`.
