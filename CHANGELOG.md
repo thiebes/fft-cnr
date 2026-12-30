@@ -5,6 +5,57 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Documentation
+
+Corrections to docstrings, code comments, and the README, so that they
+describe what the code does. No computed value changes.
+
+- `CNREstimate.noise_ci95`: under white Gaussian noise the noise interval is
+  exact only with `window="none"`, and there up to a relative offset of at most
+  1/N in the variance, because the kept-bin fraction counts the zero-frequency
+  and Nyquist bins as whole bins. With a taper, the default, the degrees of
+  freedom match the first two moments of the estimate, so the interval is
+  approximate. The docstring called it exact for white Gaussian noise.
+- `CNREstimate.amplitude_snr` and the matched-filter comment in `fft_cnr`: the
+  matched filter projects the tapered profile onto the tapered template, so it
+  is neither whitened nor efficient; its white-noise variance is above that of
+  the untapered projection. The peak-path standard error is exact given the
+  read location, as `amplitude_se` states, and `amplitude_snr` is NaN there
+  because that location moves under noise at low CNR. The docstring called the
+  peak standard error uncharacterized.
+- `amplitude_sign_ambiguous` (`fft_cnr` Returns): the flag is evaluated on the
+  peak method and on a generalized-Gaussian fit that falls back to the peak
+  read, and is False on a kept fit. It is set when the opposite-sign rival
+  exceeds half the chosen magnitude, so a rival of exactly half does not set
+  it.
+- `welch_nperseg`: the default segment length, `max(16, N//8)`, is raised by
+  one if odd (also in the README parameter table), and gives 14 or 15 Welch
+  segments from N = 128, 7 at N = 64, and 3 at N = 32. The docstring said
+  about 15 at any length.
+- README "How it works", step 4: the bin at the signal/noise boundary belongs to
+  the noise band; only the bins below it are set to zero.
+- `fit_model` and README "Amplitude estimation": the second start of the
+  generalized-Gaussian fit guards against a wrong-sign fit of a feature that
+  fills most of the record. On narrow records such fits are rare but still
+  occur, as the 0.4.3 entry reports.
+- `fft_cnr` summary: the Welch PSD only locates the signal/noise boundary, and
+  the degrees of freedom of the noise interval come from the full-record noise
+  band.
+- The degrees-of-freedom calculation of the noise interval omits the level
+  subtracted before the taper. Recomputed over the boundaries the default knee
+  search can return, the omission moves the degrees of freedom by under 0.6%
+  from N = 28, under 0.25% from N = 64, and under 0.01% from N = 128; the
+  docstring gave at most about 1% and under 0.3%.
+- `lowfreq_offpeak_ratio` (`fft_cnr` Returns, the helper that computes it, and
+  README "Low-frequency baseline and structured background"): the statistic is
+  the RMS deviation of the low-pass reconstruction about its median, over the
+  samples farther from the largest excursion than a quarter of the profile or
+  1.1 times the feature's half-prominence width, whichever is larger. The
+  documentation called it the RMS of the off-peak structure, which on the
+  demeaned profile would be large even for a clean peak at high CNR.
+
 ## [0.4.3] - 2026-12-01
 
 ### Added

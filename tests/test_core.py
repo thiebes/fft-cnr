@@ -1204,7 +1204,7 @@ class TestAmplitudeSNR:
         assert np.isnan(result.amplitude_snr)
 
     def test_nan_on_peak_path(self):
-        """The peak proxy SE is uncharacterized, so it is not exposed."""
+        """The peak SE is conditional on the read location, so it is not exposed."""
         rng = np.random.default_rng(42)
         N = 256
         x = np.arange(N, dtype=float)

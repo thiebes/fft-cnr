@@ -147,8 +147,14 @@ class CNREstimate:
         95% confidence interval on noise RMS: a chi-squared interval on the
         noise variance, with the effective degrees of freedom of the estimate
         itself (the tapered, band-limited power of the full record, reported
-        as ``diagnostics["dof"]``). Exact for white Gaussian noise, given the
-        signal/noise boundary.
+        as ``diagnostics["dof"]``). Given the signal/noise boundary and white
+        Gaussian noise, the interval is exact with ``window="none"`` apart from
+        a relative offset of at most 1/N in the variance. The offset arises
+        because the kept-bin fraction that rescales the estimate counts the
+        zero-frequency and Nyquist bins as whole bins, though each holds one
+        real spectral component rather than two. With a taper, the degrees of
+        freedom match the first two moments of the estimate, so the interval
+        is approximate.
     cutoff_index : int
         Spectral index separating signal from noise.
     diagnostics : dict
@@ -172,14 +178,14 @@ class CNREstimate:
         """Matched-filter signal-to-noise ratio: amplitude over its standard error.
 
         Defined only on the matched-filter (``template``) path, where the
-        standard error is the whitened estimator's, so the ratio is the
-        efficient detectability member of the contrast-to-noise-ratio family.
-        It is NaN on every other path: the peak proxy standard error is
-        uncharacterized, and the generalized-Gaussian standard error is
-        denominated in the fit residual rather than the noise spectrum, so
-        neither is the same statistical object and the values are not
-        comparable. Those paths still expose ``amplitude_se`` directly for any
-        caller that wants the raw ratio.
+        standard error is the exact standard error of the tapered projection
+        (see ``amplitude_se``). It is NaN on every other path. The peak-path
+        standard error is conditional on the read location, which moves under
+        noise at low CNR, and the generalized-Gaussian standard error is
+        scaled by the fit residual rather than by the noise level, so neither
+        ratio has the meaning of the matched-filter ratio and the values are
+        not comparable. Those paths still expose ``amplitude_se`` directly for
+        any caller that wants the raw ratio.
         """
         is_matched = self.diagnostics.get("amplitude_method") == "matched_filter"
         if is_matched and np.isfinite(self.amplitude_se):
@@ -298,9 +304,10 @@ def _noise_band_dof(
     band. Unequal variances lower it.
 
     The form ignores the level subtracted before the taper (the record mean,
-    or on the Tukey path the edge level), a rank-one change that moves the
-    degrees of freedom by at most about 1% from N = 28 and under 0.3% from
-    N = 128.
+    or on the Tukey path the edge level), a rank-one change. Over the
+    boundaries the default knee search can return, it moves the degrees of
+    freedom by under 0.6% from N = 28, under 0.25% from N = 64, and under
+    0.01% from N = 128.
 
     Parameters
     ----------
@@ -760,8 +767,9 @@ _LOWFREQ_OFFPEAK_HALFWIDTH_FRAC = 0.25
 _LOWFREQ_DOMINANCE_THRESHOLD = 2.5
 
 # Peak-path sign ambiguity: the largest-magnitude read picks one feature, but a
-# competing excursion of the opposite sign at least this fraction of the chosen
-# magnitude could flip the amplitude (and its sign) under noise/baseline jitter.
+# competing excursion of the opposite sign of more than this fraction of the
+# chosen magnitude could flip the amplitude (and its sign) under noise/baseline
+# jitter.
 # A localized rival is not low-frequency baseline structure, so it would not trip
 # the lowfreq guard; this flag surfaces the switch the off-peak ratio cannot.
 _AMPLITUDE_SIGN_AMBIGUOUS_FRAC = 0.5
@@ -851,13 +859,16 @@ def _lowfreq_offpeak_ratio(x_lp: np.ndarray, sigma: float) -> float:
     A localized peak sits on a flat baseline, so the low-pass reconstruction
     is flat away from the peak; a smooth baseline (or fringe) carries
     low-frequency structure across the whole profile. This statistic is the
-    RMS of ``x_lp`` outside a window around its largest excursion, in units of
-    ``sigma``. It is near zero for a clean peak (the off-peak region is just
-    the in-band tail of the white noise) and large when a baseline dominates,
-    independent of the peak amplitude, so it flags the peakless-baseline case
-    without false-flagging a genuinely small peak. It cannot separate a peak
-    whose width approaches the profile length from a baseline -- the two are
-    indistinguishable in a single frame (see ``NoiseModel``).
+    RMS deviation of ``x_lp`` from its median over the off-peak samples, in
+    units of ``sigma``. The off-peak samples lie farther from the largest
+    excursion than a quarter of the profile or 1.1 times the feature's full
+    width at half prominence, whichever is larger. It is near zero for a
+    clean peak (the off-peak region is just the in-band tail of the white
+    noise) and large when a baseline dominates, independent of the peak
+    amplitude, so it flags the peakless-baseline case without false-flagging
+    a genuinely small peak. It cannot separate a peak whose width approaches
+    the profile length from a baseline -- the two are indistinguishable in a
+    single frame (see ``NoiseModel``).
 
     The excluded zone is scaled to the feature's own width (with a fixed
     fraction of the profile as a floor), so the peak's shoulders do not leak
@@ -977,8 +988,9 @@ def fft_cnr(
 ) -> CNREstimate:
     """Estimate contrast-to-noise ratio from a single 1-D profile using FFT methods.
 
-    Uses unitary FFT normalization, Welch PSD estimation with degrees-of-freedom
-    tracking, AIC-based objective cutoff selection, white-noise matched-filter
+    Uses unitary FFT normalization, AIC-based objective selection of the
+    signal/noise cutoff on a Welch PSD, degrees of freedom of the noise
+    estimate from the full-record noise band, white-noise matched-filter
     amplitude estimation, and analytical confidence intervals.
 
     Parameters
@@ -999,8 +1011,8 @@ def fft_cnr(
         parameters (center, width, shape) in diagnostics. The fit starts
         from the sample farthest from the profile's median and from the
         peak read, and keeps the fit with the lower sum of squared
-        residuals; the second start keeps a feature that fills most of the
-        record from being fitted as a dip of the wrong sign. A fit that fails,
+        residuals; the second start guards against fitting a feature that
+        fills most of the record as a dip of the wrong sign. A fit that fails,
         or that is degenerate (fitted amplitude more than twice the data's
         peak-to-peak range, width pinned at the profile length, or center
         pinned at its bound, half a profile length outside the data), falls
@@ -1016,12 +1028,12 @@ def fft_cnr(
         under the taper ramps), so that a feature's offset above the edges is
         not ramped into the noise band.
     welch_nperseg : int or None
-        Segment length for Welch PSD estimation. Defaults to max(16, N//8).
-        With 50% overlap this heuristic produces approximately 15 Welch
-        segments at any signal length. The Welch spectrum only locates the
-        signal/noise boundary; the noise level and its confidence interval
-        come from the full-record transform, so the segment length affects
-        them only through the boundary it selects.
+        Segment length for Welch PSD estimation. Defaults to max(16, N//8),
+        raised by one if odd. With 50% overlap this gives 14 or 15 Welch
+        segments from N = 128 (7 at N = 64, 3 at N = 32). The Welch spectrum
+        only locates the signal/noise boundary; the noise level and its
+        confidence interval come from the full-record transform, so the
+        segment length affects them only through the boundary it selects.
     welch_noverlap : int or None
         Overlap for Welch segments. Defaults to nperseg // 2.
     cutoff_guard : tuple[float, float]
@@ -1062,20 +1074,22 @@ def fft_cnr(
         Dataclass containing CNR, amplitude, noise, confidence intervals,
         and diagnostic information. On the localized-peak methods (``peak`` and
         ``generalized_gaussian``) the diagnostics carry
-        ``lowfreq_offpeak_ratio`` -- the RMS of low-frequency structure away
-        from the peak, in units of the noise RMS -- and the boolean
-        ``lowfreq_dominated`` (true above an off-peak ratio of 2.5). A true
-        flag means smooth baseline or fringe structure dominates the profile,
-        so the reported CNR may reflect baseline power rather than the peak;
-        narrow the estimate with ``roi``. The ratio is NaN on the
-        matched-filter (``template``) path, where the template defines the
-        signal and the off-peak statistic does not apply.
+        ``lowfreq_offpeak_ratio`` -- the RMS deviation, about its median, of
+        the low-frequency structure away from the peak, in units of the noise
+        RMS -- and the boolean ``lowfreq_dominated`` (true above an off-peak
+        ratio of 2.5). A true flag means smooth baseline or fringe structure
+        dominates the profile, so the reported CNR may reflect baseline power
+        rather than the peak; narrow the estimate with ``roi``. The ratio is
+        NaN on the matched-filter (``template``) path, where the template
+        defines the signal and the off-peak statistic does not apply.
 
-        The localized-peak methods also carry ``amplitude_sign_ambiguous``:
-        true when an opposite-sign excursion at least half the chosen feature's
-        magnitude rivals it, so the largest-magnitude read could switch features
-        (and flip the amplitude sign) under noise. It is False on the
-        matched-filter path, where the template fixes the feature.
+        The peak method, and the generalized-Gaussian method when its fit
+        falls back to the peak read, also carry ``amplitude_sign_ambiguous``:
+        true when an opposite-sign excursion of more than half the chosen
+        feature's magnitude rivals it, so the largest-magnitude read could
+        switch features (and flip the amplitude sign) under noise. It is False
+        on a kept generalized-Gaussian fit, which the flag does not test, and
+        on the matched-filter path, where the template fixes the feature.
 
         When ``fit_model="generalized_gaussian"`` refuses a degenerate fit, the
         diagnostics carry ``gaussian_fit_rejection_reason``, naming the reason:
@@ -1194,8 +1208,10 @@ def fft_cnr(
         # power spectrum, but that spectrum is signal-contaminated in the signal
         # band, which inflated the standard error (and hence cnr_ci95) on this
         # path.  For the broadband-white noise the package targets, the optimal
-        # weighting is flat, so the unweighted projection is the efficient
-        # estimator and its standard error follows in closed form.
+        # weighting is flat.  This projection is tapered, so its variance is
+        # above that of the untapered projection: by little for a narrow
+        # centered feature, by more for a wide one or one near the profile
+        # edge.  Its standard error follows in closed form.
         tw = t * w
         xw = x * w
         denom = float(np.sum(tw * tw))
