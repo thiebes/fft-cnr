@@ -125,9 +125,11 @@ class CNREstimate:
         at the profile edge, is read low and the interval does not cover that
         bias.
     amplitude : float
-        Estimated signal amplitude. Signed on the peak and generalized-Gaussian
-        paths: negative for a downward (absorption / dark-contrast) feature.
-        ``cnr`` uses its magnitude.
+        Estimated signal amplitude, signed on every path: negative for a
+        downward (absorption / dark-contrast) feature on the peak and
+        generalized-Gaussian paths, and on the matched-filter path for a
+        feature of the opposite sign to the template. ``cnr`` uses its
+        magnitude.
     amplitude_se : float
         Standard error of the amplitude estimate (NaN if unavailable). On the
         matched-filter path it is the exact standard error of the projection;
@@ -1007,7 +1009,10 @@ def fft_cnr(
     template : np.ndarray or None
         Expected signal shape for matched-filter amplitude estimation.
         If None, amplitude is estimated using the method specified by
-        ``fit_model`` (default: ``"peak"``).
+        ``fit_model`` (default: ``"peak"``). The template is mean-subtracted
+        before the projection, so any other feature in the profile shifts the
+        amplitude in proportion to the area under that feature; set ``roi`` to
+        explicit bounds that exclude such a neighbor and its tails.
     fit_model : str or None
         Amplitude estimation method when no template is provided.
         ``"peak"`` (default) applies a spectral low-pass filter and

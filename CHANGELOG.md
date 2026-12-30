@@ -39,6 +39,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   approximate. A signal-dependent noise model fitted by
   `estimate_noise_model` replaces the white-noise interval. The docstring
   called it exact for white Gaussian noise.
+- `CNREstimate.amplitude` and the README return table: the amplitude is signed
+  on every path, the matched filter included, and `cnr` takes its magnitude.
+  The docstring said it was signed on the peak and generalized-Gaussian paths,
+  and the table on the peak path.
+- `template`: the docstring says, as README "Amplitude estimation" does, that
+  another feature in the profile shifts the matched-filter amplitude in
+  proportion to the area under it, and that explicit `roi` bounds that exclude
+  it remove the shift.
 - `CNREstimate.amplitude_snr` and the matched-filter comment in `fft_cnr`: the
   matched filter weights the projection flat, so it is not whitened, and with
   a taper, the default, its white-noise variance is at least that of the
