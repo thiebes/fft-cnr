@@ -853,6 +853,14 @@ class TestEdgeCases:
         assert result.diagnostics["welch_noverlap"] == 32
         assert np.isfinite(result.cnr)
 
+    def test_default_welch_nperseg_rounds_up_to_even(self):
+        """The default segment length, max(16, N//8), is raised by one if odd."""
+        rng = np.random.default_rng(42)
+        for N, expected in ((64, 16), (128, 16), (136, 18)):
+            result = fft_cnr(rng.normal(0, 1.0, N))
+            assert result.diagnostics["welch_nperseg"] == expected, N
+            assert result.diagnostics["welch_noverlap"] == expected // 2, N
+
     def test_minimum_valid_length(self):
         """Exactly 16 points (the minimum) should produce a valid result."""
         rng = np.random.default_rng(42)
@@ -1176,8 +1184,8 @@ class TestAmplitudeSNR:
     """Tests for the amplitude_snr derived property on CNREstimate."""
 
     def test_template_path_equals_amplitude_over_se(self):
-        """On the template path the property is exactly amplitude / SE, which
-        is the matched-filter SNR (the efficient, full-covariance estimator)."""
+        """On the template path the property is exactly amplitude / SE, the
+        signal-to-noise ratio of the matched-filter projection."""
         rng = np.random.default_rng(42)
         t = np.linspace(0, 1, 256, endpoint=False)
         template = np.sin(2 * np.pi * 5 * t)
@@ -1204,7 +1212,8 @@ class TestAmplitudeSNR:
         assert np.isnan(result.amplitude_snr)
 
     def test_nan_on_peak_path(self):
-        """The peak SE is conditional on the read location, so it is not exposed."""
+        """The peak SE is conditional on the read location, so amplitude_snr
+        does not use it."""
         rng = np.random.default_rng(42)
         N = 256
         x = np.arange(N, dtype=float)
@@ -1215,7 +1224,8 @@ class TestAmplitudeSNR:
         assert np.isnan(result.amplitude_snr)
 
     def test_nan_on_generalized_gaussian_path(self):
-        """The fit-residual SE is a different object, so it is not exposed."""
+        """The fit-residual SE is a different object, so amplitude_snr does not
+        use it."""
         rng = np.random.default_rng(42)
         N = 256
         x = np.arange(N, dtype=float)
@@ -1513,6 +1523,16 @@ class TestLowFreqBaseline:
         x = np.arange(TestLowFreqBaseline.N, dtype=float)
         return 6.0 * np.cos(2 * np.pi * x / 140.0 + 0.6)
 
+    @staticmethod
+    def _peak_and_dip():
+        """A peak beside a deeper opposite-sign dip of the same width, with
+        seeded white noise of SD 0.5."""
+        rng = np.random.default_rng(0)
+        x = np.arange(TestLowFreqBaseline.N, dtype=float)
+        peak = 5.0 * np.exp(-0.5 * ((x - 100.0) / 6.0) ** 2)
+        dip = -6.0 * np.exp(-0.5 * ((x - 130.0) / 6.0) ** 2)
+        return peak + dip + rng.normal(0, 0.5, TestLowFreqBaseline.N)
+
     def test_flag_fires_on_peakless_baseline(self):
         """A baseline with no peak must be flagged: CNR should be ~0 but the
         estimator reports it high, so the guard is the only signal of trouble."""
@@ -1661,12 +1681,7 @@ class TestLowFreqBaseline:
         not low-frequency baseline structure, so lowfreq_dominated stays False.
         The ambiguity flag is the only signal that the largest-magnitude read
         has switched to the dip and flipped the amplitude sign."""
-        rng = np.random.default_rng(0)
-        x = np.arange(self.N, dtype=float)
-        peak = 5.0 * np.exp(-0.5 * ((x - 100.0) / 6.0) ** 2)
-        dip = -6.0 * np.exp(-0.5 * ((x - 130.0) / 6.0) ** 2)
-        y = peak + dip + rng.normal(0, 0.5, self.N)
-        result = fft_cnr(y)
+        result = fft_cnr(self._peak_and_dip())
         assert result.amplitude < 0  # read switched to the deeper dip
         assert result.diagnostics["amplitude_sign_ambiguous"] is True
         assert result.diagnostics["lowfreq_dominated"] is False
@@ -1678,3 +1693,29 @@ class TestLowFreqBaseline:
         clean = self._peak(20.0)
         result = fft_cnr(clean + rng.normal(0, 1.0, self.N), template=clean)
         assert result.diagnostics["amplitude_sign_ambiguous"] is False
+
+    def test_sign_ambiguous_false_on_kept_generalized_gaussian_fit(self):
+        """The flag tests only the peak read, so a kept generalized-Gaussian fit
+        leaves it False on a profile where the peak method sets it."""
+        y = self._peak_and_dip()
+        fit = fft_cnr(y, fit_model="generalized_gaussian")
+        assert fft_cnr(y).diagnostics["amplitude_sign_ambiguous"] is True
+        assert fit.diagnostics["amplitude_method"] == "generalized_gaussian_fit"
+        assert fit.diagnostics["amplitude_sign_ambiguous"] is False
+
+    @pytest.mark.parametrize("outcome", ["fit_fails", "fit_refused"])
+    def test_sign_ambiguous_evaluated_on_generalized_gaussian_fallback(self, outcome):
+        """When the fit fails or is refused, the estimate falls back to the peak
+        read, and the flag is evaluated on that read."""
+        y = self._peak_and_dip()
+        if outcome == "fit_fails":
+            fit = patch("fft_cnr.core.curve_fit", side_effect=RuntimeError("no fit"))
+        else:
+            at_bound = np.array([1.0, _GG_CENTER_MIN_TO_LENGTH * self.N, 20.0, 0.0, 2.0])
+            fit = patch("fft_cnr.core.curve_fit", return_value=(at_bound, np.eye(5)))
+        with fit:
+            result = fft_cnr(y, fit_model="generalized_gaussian")
+        assert result.diagnostics["amplitude_method"] == "generalized_gaussian_fit_fallback"
+        if outcome == "fit_refused":
+            assert result.diagnostics["gaussian_fit_rejection_reason"] == "center_at_bound"
+        assert result.diagnostics["amplitude_sign_ambiguous"] is True

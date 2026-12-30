@@ -24,6 +24,24 @@ uv sync --group dev
 pytest
 ```
 
+## Building the documentation
+
+The `docs` extra installs only on Python 3.13 and later, so name that version
+when building the documentation (uv installs it if needed):
+
+```bash
+uv run --locked --python 3.13 --extra docs sphinx-build -W -b html docs docs/_build/html
+```
+
+If the project's `.venv` uses another Python version, this command replaces it
+with a Python 3.13 environment, and later `uv run` commands keep using 3.13. To
+build the documentation in a separate environment instead, set
+`UV_PROJECT_ENVIRONMENT`:
+
+```bash
+UV_PROJECT_ENVIRONMENT=.venv-docs uv run --locked --python 3.13 --extra docs sphinx-build -W -b html docs docs/_build/html
+```
+
 ## Submitting changes
 
 1. Fork the repository and create a branch from `main`.

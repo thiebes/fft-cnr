@@ -12,7 +12,8 @@ fields:
   Welch spectrum only locates the knee, so this counts the wrong sample.
 - ``taper``: ``N * mean(w**2)**2 / mean(w**4)`` times the kept-band fraction.
 - ``band``: ``2 * (N/2 + 1 - kc) * mean(w**2)**2 / mean(w**4)``.
-- ``exact``: the quadratic-form value reported in ``diagnostics["dof"]``.
+- ``exact``: the quadratic-form value reported in ``diagnostics["dof"]``,
+  which matches the first two moments of the estimate (exact without a taper).
 
 The ``welch`` rule is kept for comparison only: its columns pair the old
 degrees of freedom with the amplitude standard errors the package reports now,
@@ -26,7 +27,7 @@ Four checks, all with seeded generators:
    calibration ratios (mean reported standard error over empirical standard
    deviation) of the amplitude, the noise level, and the CNR.
 3. The same quantities under Poisson shot noise, where the white-noise forms
-   are not exact, with and without ``estimate_noise_model``. With it, the
+   do not apply, with and without ``estimate_noise_model``. With it, the
    intervals use the fitted photon-transfer variance when the detector finds
    signal-dependent noise (``diagnostics["interval_noise"]``).
 4. Over a grid of background level and CNR under shot noise, how often that
