@@ -105,11 +105,11 @@ can be separated.
    space. It then uses the Akaike information criterion (AIC, a standard score
    that penalizes overfitting) to pick the boundary that best balances fit
    quality against model complexity.
-4. The spectral bins at and below the boundary are set to zero, the remaining
-   high-frequency bins are transformed back to real space, and the RMS of that
-   reconstructed noise is taken. This RMS is then scaled to undo the window
-   energy and the fraction of bins kept, so it estimates the full-band noise
-   level.
+4. The spectral bins below the boundary are set to zero, the remaining
+   high-frequency bins, from the boundary up, are transformed back to real
+   space, and the RMS of that reconstructed noise is taken. This RMS is then
+   scaled to undo the window energy and the fraction of bins kept, so it
+   estimates the full-band noise level.
 5. Signal amplitude is estimated by one of three methods (see below), and
    CNR = amplitude / noise RMS.
 6. The noise level gets a chi-squared 95% confidence interval whose degrees of
@@ -178,9 +178,10 @@ Two alternatives are available:
   the one with the lower sum of squared residuals: the sample farthest from the
   profile's median, and the peak read of the default method (the largest
   excursion of the smoothed profile from the edge baseline, with its sign). The
-  second start keeps the fit from converging to a dip of the wrong sign at an
-  edge when the feature fills most of the record, where the median lies on the
-  feature. The fit runs on the profile minus its median, divided by its
+  second start guards against the fit converging to a dip of the wrong sign at
+  an edge when the feature fills most of the record, where the median lies on
+  the feature; on narrow records such fits are rare but still occur (see the
+  0.4.3 changelog). The fit runs on the profile minus its median, divided by its
   peak-to-peak range, so multiplying the data by any factor from 1e-8 to 1e8
   leaves the CNR unchanged to about 1e-4. The fit can still degenerate, most
   often on noise-dominated profiles, for example into a flat-topped model as
@@ -363,11 +364,12 @@ baseline the peak-method `cnr` can stay high even for a profile with no peak.
 Two tools address this:
 
 - `diagnostics["lowfreq_dominated"]` (with the underlying
-  `lowfreq_offpeak_ratio`) is true when low-frequency structure away from the
-  peak exceeds 2.5 times the noise RMS. It marks profiles where the reported
-  `cnr` may reflect baseline power rather than the peak. The flag is set on the
-  peak and generalized-Gaussian methods and is not set on the matched-filter
-  path, where the template defines the signal.
+  `lowfreq_offpeak_ratio`) is true when the RMS deviation of the low-frequency
+  structure away from the peak, about its median, exceeds 2.5 times the noise
+  RMS. It marks profiles where the reported `cnr` may reflect baseline power
+  rather than the peak. The flag is set on the peak and generalized-Gaussian
+  methods and is not set on the matched-filter path, where the template defines
+  the signal.
 - `roi` restricts the estimate to a window around the peak, removing off-center
   baseline structure. Pass explicit `(start, stop)` bounds, or `"auto"` to size
   a window to the peak. `"auto"` locates the largest feature, so pass explicit
@@ -432,7 +434,7 @@ rarely need adjustment.
 | `fit_model` | `None` | Amplitude method: `None`/`"peak"` for spectral low-pass, `"generalized_gaussian"` for parametric fit |
 | `window` | `"tukey"` | Taper window: `"tukey"`, `"hann"`, or `"none"` |
 | `tukey_alpha` | `0.25` | Tukey window shape parameter |
-| `welch_nperseg` | `None` | Welch segment length (defaults to `max(16, N//8)`) |
+| `welch_nperseg` | `None` | Welch segment length (defaults to `max(16, N//8)`, raised by one if odd) |
 | `welch_noverlap` | `None` | Welch overlap (defaults to `nperseg // 2`) |
 | `cutoff_guard` | `(0.05, 0.5)` | Fractional frequency bounds for signal/noise boundary search |
 | `fallback_cut_frac` | `0.25` | Fallback signal/noise boundary if AIC selection fails |
