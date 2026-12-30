@@ -52,9 +52,9 @@ spectra at successive delays, use the matched filter with a template at the
 feature's known position and width, and read the signed `amplitude`. Once the
 feature has decayed into the noise, the peak method reads a noise excursion of
 either sign, and the magnitude behind `cnr` averages about 1.6 noise standard
-deviations, so a trace built from `cnr` stops decaying at a false floor. The
-[README](https://github.com/thiebes/fft-cnr#kinetic-traces) gives the measured
-errors in fitted lifetimes for each amplitude method.
+deviations, so a trace built from `cnr` stops decaying at a noise-induced CNR
+floor. The [README](https://github.com/thiebes/fft-cnr#kinetic-traces) gives the
+measured errors in fitted lifetimes for each amplitude method.
 
 ## Noise model detection
 

@@ -151,25 +151,27 @@ Two alternatives are available:
 - **Matched filter** (`template` parameter): when a noise-free template of the
   expected signal shape is available, a matched filter gives the most precise
   amplitude estimate and a calibrated standard error. This holds only when the
-  template matches the true shape; a mismatched template biases the amplitude.
-  The amplitude is in units of the template's peak, so normalize the template
-  to a peak of 1 to read the amplitude, and the CNR, in signal units.
+  template matches the feature's shape; a mismatched template biases the
+  amplitude. The amplitude is in units of the template's peak, so normalize the
+  template to a peak of 1 to read the amplitude, and the CNR, in signal units.
   The template is mean-subtracted before the projection, so it is negative away
   from the target, and any other feature in the profile shifts the amplitude in
-  proportion to the area under that feature; a neighbor of the same sign lowers
-  it. For a Gaussian target with a standard deviation (SD) of 10 samples in a
-  record of 512, a neighbor of the same width and height 6 SD or more away
-  lowers the amplitude by about 9%, and one three times as high by about 26%.
-  For equal heights the shift grows with the width of the features, about 4% at
-  SD 5 and 19% at SD 20, and it roughly halves each time the record length
-  doubles: about 19% at N=256 and 2% at N=2048 at SD 10. To remove it, set
-  `roi` to explicit bounds that exclude the neighbor and its tails. For a
-  neighbor of equal height 6 SD or more away, a window of +/-3 SD around the
-  target leaves under 0.1%, at the cost of 1.5 to 1.6 times the scatter of the
-  amplitude. A neighbor whose tail reaches into the window is not excluded, and
-  the window can then make the shift larger: for a neighbor of equal height
-  4 SD away it leaves about 13%, compared with 2%, 7%, and 17% on the full
-  record at SD 5, 10, and 20 (`scripts/validate_template_neighbor.py`).
+  proportion to the area under that feature (less for a neighbor under the
+  taper ramps near the profile edges); a neighbor of the same sign lowers
+  it. For a Gaussian target of width 10 samples (the width σ is the
+  Gaussian's standard deviation) in a record of 512, a neighbor of the same
+  width and height 6 widths or more away lowers the amplitude by about 9%, and
+  one three times as high by about 26%. For equal heights the shift grows with
+  the width of the features, about 4% at width 5 and 19% at width 20, and it
+  roughly halves each time the record length doubles: about 19% at N=256 and 2%
+  at N=2048 at width 10. To remove it, set `roi` to explicit bounds that exclude
+  the neighbor and its tails. For a neighbor of equal height 6 widths or more
+  away, a window of +/-3 widths around the target leaves under 0.1%, at the
+  cost of 1.5 to 1.6 times the scatter of the amplitude. A neighbor whose tail
+  reaches into the window is not excluded, and the window can then make the
+  shift larger: for a neighbor of equal height 4 widths away it leaves about
+  13%, compared with 2%, 7%, and 17% on the full record at widths 5, 10, and 20
+  (`scripts/validate_template_neighbor.py`).
 
 - **Generalized Gaussian fit** (`fit_model="generalized_gaussian"`): fits a
   5-parameter model with a shape exponent that covers profiles from heavy-tailed
@@ -194,23 +196,23 @@ Two alternatives are available:
   `diagnostics["gaussian_fit_params"]` is then absent, as it is when the fit
   does not converge. A feature whose peak sits at the edge of the profile can
   also meet the center condition. In validation at CNR 3 and above, the
-  peak-method fallback was closer to the true amplitude there than the refused
-  fit. The screen tests only
-  these three conditions. A fit centered outside the profile but short of its
-  bound, up to almost half a profile length outside, is kept. A runaway fit
-  that meets none of the conditions is therefore still reported, so treat a
-  generalized-Gaussian CNR far above the peak-method value on a noisy profile
-  with caution. Its amplitude standard error comes from the fit covariance,
-  which understates the scatter near CNR 2, so the CNR interval on this path
-  covers about 0.92 there (see [Confidence intervals](#confidence-intervals)).
+  peak-method fallback was closer to the nominal amplitude (the value the
+  simulation set) there than the refused fit. The screen tests only these three
+  conditions. A fit centered outside the profile but short of its bound, up to
+  almost half a profile length outside, is kept. A runaway fit that meets none
+  of the conditions is therefore still reported, so treat a generalized-Gaussian
+  CNR far above the peak-method value on a noisy profile with caution. Its
+  amplitude standard error comes from the fit covariance, which understates the
+  scatter near CNR 2, so the CNR interval of this fit covers about 0.92 there
+  (see [Confidence intervals](#confidence-intervals)).
 
 The `result.amplitude_snr` property reports the matched-filter signal-to-noise
 ratio (amplitude over its standard error). A larger value means the amplitude
-stands out more clearly above the noise. It is defined only on the matched-filter
-(template) path, where the standard error is calibrated; on the peak and
-generalized-Gaussian paths it is NaN, because those standard errors are
-different quantities that are not comparable to it. Those paths still expose
-`amplitude_se` directly for callers that want the raw ratio.
+stands out more clearly above the noise. It is defined only for the
+matched-filter (template) estimator, where the standard error is calibrated;
+for the peak estimator and the generalized-Gaussian fit it is NaN, because
+those standard errors are different quantities that are not comparable to it.
+Both still expose `amplitude_se` directly for callers that want the raw ratio.
 
 ```python
 # With a known template, normalized to a peak of 1
@@ -234,12 +236,13 @@ about 1.7 noise standard deviations, against 0.10 for the matched filter. While
 the feature is weak but still present (about 0.5 to 3 noise standard
 deviations), the peak method reads high. The magnitude of the peak amplitude,
 `cnr * noise_rms`, averages about 1.6 noise standard deviations on a profile
-with no feature, so a trace built from `cnr` stops decaying at a false floor.
+with no feature, so a trace built from `cnr` stops decaying at a noise-induced
+CNR floor.
 The generalized Gaussian fit follows both a strong decaying feature and a weak
 long-lived component to within a few percent.
 
-These statements come from a simulation of a Gaussian band (standard deviation
-about 77 points in a 1024-point spectrum) that decays over 81 delays in white
+These statements come from a simulation of a Gaussian band (width about 77
+points in a 1024-point spectrum) that decays over 81 delays in white
 noise, with 200 delay series per condition and exponential fits to each trace.
 The initial CNR is the band amplitude at the first delay over the noise level.
 The weak long-lived component has 0.2 of the initial amplitude and ten times
@@ -262,11 +265,11 @@ The CNR above treats the noise as one number, which is correct when the noise
 is the same at every point (for example, detector read noise). Photon-counting
 measurements break this assumption. Shot noise grows with the local signal, so
 the noise under the peak is larger than the average noise. Because `cnr` divides
-the peak by the average noise, it overestimates the true peak signal-to-noise
+the peak by the average noise, it overestimates the peak signal-to-noise
 ratio, and the size of the error depends on the profile shape.
 
 Setting `estimate_noise_model=True` makes `fft_cnr` test for this. It fits the
-photon-transfer relation (variance = gain * signal + read^2) to its own
+photon-transfer relation (noise variance = gain * signal + read^2) to its own
 residual, a single-frame surrogate for a photon-transfer curve that is
 conventionally measured from many exposures, and attaches a `NoiseModel` to the
 result:
@@ -289,23 +292,23 @@ package runs the whole estimation pipeline on about 200 simulated data sets, so
 the test accounts for the estimator's own artifacts. These extra runs cost
 roughly half a second at N=512.
 
-`peak_snr` evaluates the fitted variance at the feature's extremum. It starts
-from `model.baseline_variance`, the fitted variance at the profile's baseline,
-and adds `gain * amplitude` with the amplitude signed. `model.baseline` is the
-edge level that the peak read subtracts: the mean of the outer quarter of the
-samples at each end. Most samples sit near that level, so the fitted variance
-there is well constrained. A photon background therefore adds its shot noise to
-the noise at the peak, and a detector offset, which carries no shot noise, does
-not. A negative (absorption or dark-contrast) feature is evaluated at its
-bottom, where the signal-dependent noise is lowest. A negative fitted gain is
-treated as zero. The amplitude must be in signal units, which on the
-matched-filter path holds for a template with a peak of 1. When the feature
-reaches the outer quarters of the profile, the baseline includes part of the
-feature and the amplitude reads low (see
+`peak_snr` evaluates the fitted noise variance at the feature's extremum. It
+starts from `model.baseline_variance`, the fitted noise variance at the
+profile's baseline, and adds `gain * amplitude` with the amplitude signed.
+`model.baseline` is the edge level that the peak read subtracts: the mean of
+the outer quarter of the samples at each end. Most samples sit near that level,
+so the fitted variance there is well constrained. A photon background therefore
+adds its shot noise to the noise at the peak, and a detector offset, which
+carries no shot noise, does not. A negative (absorption or dark-contrast)
+feature is evaluated at its bottom, where the signal-dependent noise is lowest.
+A negative fitted gain is treated as zero. The amplitude must be in signal
+units, which for the matched-filter estimator holds for a template with a peak
+of 1. When the feature reaches the outer quarters of the profile, the baseline
+includes part of the feature and the amplitude reads low (see
 [Confidence intervals](#confidence-intervals)), and `peak_snr` reads low by
 about the same fraction.
 
-`model.baseline_variance` is an unclipped estimate. When the true variance at
+`model.baseline_variance` is an unclipped estimate. When the noise variance at
 the baseline is small against its estimation error, it is zero or negative on
 a sizeable share of profiles, and the floor variance is then not resolved from
 zero. On a zero-background Poisson profile (peak of 25 or 100 photons, N=512,
@@ -319,7 +322,7 @@ warning, only if the variance at the extremum is also not positive; in the same
 trials that did not occur.
 
 When the gain is significant, the fitted variance also sets the intervals:
-`noise_ci95`, `amplitude_se` on the peak and matched-filter paths, and
+`noise_ci95`, `amplitude_se` of the peak and matched-filter estimators, and
 `cnr_ci95` use it in place of the single noise level, and
 `diagnostics["interval_noise"]` reads `"signal_dependent"`. The default
 intervals assume white noise; under shot noise they are too narrow, because the
@@ -368,23 +371,23 @@ Two tools address this:
   `lowfreq_offpeak_ratio`) is true when the RMS deviation of the off-peak
   low-frequency structure about its own median exceeds 2.5 times the noise RMS.
   It marks profiles where the reported `cnr` may reflect baseline power rather
-  than the peak. The flag is set on the peak and generalized-Gaussian methods
-  and is not set on the matched-filter path, where the template defines the
-  signal.
+  than the peak. The flag is set for the peak estimator and the
+  generalized-Gaussian fit and not for the matched-filter estimator, where the
+  template defines the signal.
 - `roi` restricts the estimate to a window around the peak, removing off-center
   baseline structure. Pass explicit `(start, stop)` bounds, or `"auto"` to size
   a window to the peak. `"auto"` locates the largest feature, so pass explicit
-  bounds when an off-center baseline is larger than the peak of interest.
-  For a feature of SD 3 samples or more, `"auto"` makes the window about 2.1 to
-  3 FWHM wide (never under 17 samples). That is narrower than the 5.4 FWHM the
-  peak method's edge baseline needs to read within 0.1% (see
-  [Amplitude estimation](#amplitude-estimation)). For a centered Gaussian of
-  SD 10 to 40 samples in a record of 512 at CNR 20, the peak method reads the
-  amplitude 12% to 16% low with `"auto"`, while on the full record it reads
-  within 2%. In the same simulation, explicit bounds 5.4 FWHM wide and the
-  matched filter with `"auto"` both read within 1%. At CNR 5 the explicit
-  bounds read 3% to 6% high at SD 5 to 20, and the matched filter with
-  `"auto"` within 3% (`scripts/validate_roi_auto.py`).
+  bounds when an off-center baseline is larger than the peak of interest. For a
+  feature of width 3 samples or more, `"auto"` makes the window about 2.1 to 3
+  FWHM wide (never under 17 samples). That is narrower than the 5.4 FWHM the
+  peak method's edge baseline needs to read within 0.1% (see [Amplitude
+  estimation](#amplitude-estimation)). For a centered Gaussian of width 10 to 40
+  samples in a record of 512 at CNR 20, the peak method reads the amplitude 12%
+  to 16% low with `"auto"`, while on the full record it reads within 2%. In the
+  same simulation, explicit bounds 5.4 FWHM wide and the matched filter with
+  `"auto"` both read within 1%. At CNR 5 the explicit bounds read 3% to 6% high
+  at widths 5 to 20, and the matched filter with `"auto"` within 3%
+  (`scripts/validate_roi_auto.py`).
 
 This guard is calibrated for smooth, low-order baselines. Broadband structured
 background is a different problem. The residual speckle and fringe field left
@@ -413,9 +416,9 @@ advanced inspection.
 | -------------- | ---------------------- | --------------------------------------------------- |
 | `cnr` | `float` | Estimated contrast-to-noise ratio |
 | `cnr_ci95` | `tuple[float, float]` | 95% confidence interval on CNR |
-| `amplitude` | `float` | Signal amplitude estimate (signed on the peak path: negative for a dip) |
+| `amplitude` | `float` | Signal amplitude estimate (signed for every estimator: the peak estimator and the generalized-Gaussian fit read a dip as negative, and the matched-filter estimator reads a feature of the opposite sign to the template as negative) |
 | `amplitude_se` | `float` | Standard error of the amplitude estimate |
-| `amplitude_snr` | `float` (property) | Matched-filter SNR (amplitude over its standard error); NaN on the peak and generalized-Gaussian paths |
+| `amplitude_snr` | `float` (property) | Matched-filter SNR (amplitude over its standard error); NaN for the peak estimator and the generalized-Gaussian fit |
 | `noise_rms` | `float` | RMS noise from the high-frequency spectral region |
 | `noise_ci95` | `tuple[float, float]` | 95% confidence interval on noise RMS |
 | `cutoff_index` | `int` | Spectral index of the signal/noise boundary |
@@ -457,7 +460,7 @@ numbers inherit that assumption.
 
 ### Bias
 
-Median estimated-to-true CNR ratio at N=512, by amplitude method:
+Median ratio of estimated to nominal CNR at N=512, by amplitude method:
 
 | Shape | Peak | Gen. Gaussian | Matched filter |
 | ----------------------- | ----------- | ------------- | -------------- |
@@ -467,7 +470,7 @@ Median estimated-to-true CNR ratio at N=512, by amplitude method:
 | Gaussian mixture | 0.99--1.01 | 1.12--1.17 | 0.99--1.00 |
 | Lorentzian | 0.98--1.01 | 1.06--1.09 | 0.99--1.00 |
 
-The peak method stays within 3% of the true CNR for most shapes from CNR=5
+The peak method stays within 3% of the nominal CNR for most shapes from CNR=5
 upward. The main exception is flat-topped profiles (up to 7% positive bias at
 CNR=3, 7% negative at CNR=100). The negative bias at high CNR comes from the
 noise estimate, not the amplitude, so it affects every amplitude method equally:
@@ -475,12 +478,12 @@ the sharp shoulders of a flat-topped profile put signal power above the
 signal/noise boundary, where it is counted as noise. That leaked power is
 fixed while the noise falls, so the noise level reads progressively high as the
 CNR rises (for p=4 and sigma=20 samples, 2% high at CNR=50, 8% at CNR=100, and
-29% at CNR=200, where the CNR reads about 0.77 of the true value and the
+29% at CNR=200, where the CNR reads about 0.77 of the nominal value and the
 `lowfreq_dominated` flag does not fire; a diagnostic for this case is tracked
 in issue #15). A wider feature of the same shape leaks less and holds its
 accuracy to higher CNR. The generalized Gaussian fit is accurate when the
 signal is in the model family but introduces 6--17% positive bias on shapes
-outside it (Gaussian mixture, Lorentzian). The matched filter tracks the true
+outside it (Gaussian mixture, Lorentzian). The matched filter tracks the nominal
 CNR to within 2% when the template matches the signal shape.
 
 ### Profile length
@@ -500,7 +503,7 @@ Gaussian's tails and the amplitude reads about 8.5% low even without noise.
 
 Records much shorter than 128 points work when the feature is narrow enough to
 leave some baseline at the edges. For a Gaussian feature in a record spanning
-+/-4 standard deviations (N=28, 40, and 52; 2000 trials per condition,
++/-4 widths (N=28, 40, and 52; 2000 trials per condition,
 `scripts/validate_interval_coverage.py --lengths 28 40 52 --width-to-length 0.125`),
 the median CNR ratio from CNR=5 to 100 at N=40 and 52 is 1.00--1.01 on the
 matched filter, 1.01--1.04 on the generalized Gaussian fit, and 0.98--1.02 on
@@ -508,28 +511,26 @@ the peak method. At N=28 and CNR=100 the coarse cutoff leaves some of the
 feature's own power in the noise band, so the noise level reads 4% high, and
 the CNR reads 0.95 (matched filter), 0.96 (generalized Gaussian), and 0.92
 (peak, whose amplitude also reads a few percent low on short records) of the
-true value.
+nominal value.
 
 Narrower records cut into the feature itself. For a centered Gaussian in a
-record of +/-k standard deviations (records of 16 to 52 points; 6000 profiles
-per condition, 2000 for each of three record designs, from
+record of +/-k widths (records of 16 to 52 points; 6000 profiles per condition,
+2000 for each of three record designs, from
 `scripts/validate_record_width.py --trials 2000`; one of the designs runs at
-+/-1.6, 2.4, and 3.6 SD for k = 1.5, 2.5, and 3.5), the generalized Gaussian
-fit reads the median CNR within about 3% of the simulated value down to
-k = 2.5 from CNR=8 (0.99 to 1.03), and down to k = 2 from CNR=21 (0.96 at
-CNR=13). At CNR=5 it reads 0.97 to 1.04 of the simulated value from k = 2.5
-to 4. The medians include the profiles whose fit falls back to the peak
-method: at k = 2.5, 16% of fits fall back at CNR=5 and 7% at CNR=8, against
-6% and 1% at k = 3. Where that share matters, k = 3 is the safer limit. Below
-k = 2 the fit cannot separate amplitude, baseline, and shape. More fits run
-away into a flat top as wide as the record and are refused, and the refused
-fits fall back to the peak method. At k = 1.5 the median reads 0.63 to 0.81
-of the simulated value from CNR=5 to 34, and 20% to 36% of fits fall back.
-The peak method reads its edge baseline
-on the feature's tails whenever k is below about 4: its noiseless read is about
-0.97, 0.94, 0.89, 0.80, 0.66, and 0.47 of the true amplitude at k = 4, 3.5, 3,
-2.5, 2, and 1.5 (issue #37). The matched filter does not use the baseline
-margin.
++/-1.6, 2.4, and 3.6 widths for k = 1.5, 2.5, and 3.5), the generalized Gaussian
+fit reads the median CNR within about 3% of the nominal value down to k = 2.5
+from CNR=8 (0.99 to 1.03), and down to k = 2 from CNR=21 (0.96 at CNR=13). At
+CNR=5 it reads 0.97 to 1.04 of the nominal value from k = 2.5 to 4. The medians
+include the profiles whose fit falls back to the peak method: at k = 2.5, 16% of
+fits fall back at CNR=5 and 7% at CNR=8, against 6% and 1% at k = 3. Where that
+share matters, k = 3 is the safer limit. Below k = 2 the fit cannot separate
+amplitude, baseline, and shape. More fits run away into a flat top as wide as
+the record and are refused, and the refused fits fall back to the peak method.
+At k = 1.5 the median reads 0.63 to 0.81 of the nominal value from CNR=5 to 34,
+and 20% to 36% of fits fall back. The peak method reads its edge baseline on the
+feature's tails whenever k is below about 4: its noiseless read is about 0.97,
+0.94, 0.89, 0.80, 0.66, and 0.47 of the nominal amplitude at k = 4, 3.5, 3, 2.5,
+2, and 1.5 (issue #37). The matched filter does not use the baseline margin.
 
 ### Precision
 
@@ -542,15 +543,15 @@ method, CNR=5). Providing a matched template reduces scatter at low CNR.
 Coverage of the 95% intervals was measured on white Gaussian noise with a
 Gaussian feature (2000 trials per condition,
 `scripts/validate_interval_coverage.py`). The noise interval `noise_ci95`
-contains the true noise level in 93 to 95% of trials for N from 64 to 1024, and
-in 94 to 96% for the short records described under Profile length (92% at N=28
-and CNR=100). From CNR=5 the CNR interval on those short records covers 0.92 to
-0.97 on every method. The exception is a feature narrow enough to put its own
-power above the signal/noise boundary: at N=64 a Gaussian feature with
+contains the nominal noise level in 93 to 95% of trials for N from 64 to 1024,
+and in 94 to 96% for the short records described under Profile length (92% at
+N=28 and CNR=100). From CNR=5 the CNR interval on those short records covers
+0.92 to 0.97 on every method. The exception is a feature narrow enough to put
+its own power above the signal/noise boundary: at N=64 a Gaussian feature with
 sigma=3.1 samples (FWHM about 7.4) reads the noise 1.44 times high at CNR=100,
-and the noise interval covers 0.36. The
-CNR interval combines the amplitude standard error and the noise interval as
-independent terms; its coverage and median width (relative to the true CNR) are:
+and the noise interval covers 0.36. The CNR interval combines the amplitude
+standard error and the noise interval as independent terms; its coverage and
+median width (relative to the nominal CNR) are:
 
 | Method | CNR=2 | CNR=5 | CNR=10--100 | Width at CNR=20 (N=256 / 512) |
 | -------------- | ----------- | ----------- | ----------- | ----------------------------- |
@@ -563,24 +564,45 @@ The reported standard errors match the trial-to-trial scatter: their ratio is
 amplitude on the peak and matched-filter methods. Two limits remain. On the
 peak method at CNR=2 the maximum of the noisy reconstruction biases the CNR
 10--19% high, which no standard error can absorb; below CNR=3 the matched
-filter is the better choice. On the generalized-Gaussian method at CNR=2 the
+filter is the better choice. For the generalized-Gaussian fit at CNR=2 the
 fit covariance understates the amplitude scatter (their ratio is 0.83),
 so the interval covers 0.92 to 0.93 instead of 0.95.
 
 These figures are for a feature centered in the profile. On the peak method the
 interval also assumes that the feature has decayed within the outer quarters of
-the profile, where the baseline is read (see
-[Amplitude estimation](#amplitude-estimation)). A feature that reaches them is
-read low, and the interval, whose width reflects only the noise, does not cover
-that bias. For a Gaussian with sigma=30 samples centered on the first sample of
-a 512-point profile, the peak method reads the CNR at 0.84 of the true value and
-its interval covers 0.04; for the same feature centered at 0.15 of the profile
+the profile, where the baseline is read (see [Amplitude
+estimation](#amplitude-estimation)). A feature that reaches them is read low,
+and the interval, whose width reflects only the noise, does not cover that bias.
+For a Gaussian with sigma=30 samples centered on the first sample of a 512-point
+profile, the peak method reads the CNR at 0.84 of the nominal value and its
+interval covers 0.04; for the same feature centered at 0.15 of the profile
 length, 0.72 and 0.00 (1000 trials each). A centered Gaussian with sigma=60
 samples (3.6 FWHM in the profile) covers 0.90 to 0.92 at CNR=20 to 50. The
 matched filter does not use this baseline and covers 0.94 to 0.95 in all three
-cases, so use it, or
-`roi` bounds that leave margin on both sides of the feature, when the feature
-is near the edge of the profile.
+cases, so use it, or `roi` bounds that leave margin on both sides of the
+feature, when the feature is near the edge of the profile.
+
+The figures are also for a Gaussian feature. A feature with a sharper peak than
+a Gaussian (a generalized Gaussian with exponent below 2) has power above the
+signal/noise boundary that the low-pass reconstruction drops, so the peak
+estimator reads it low. Issue #38 measured exponents 1.3 and 1.5 for a centered
+feature with width parameter 20 samples at N=512: the read is 1% to 3% low, one
+to five standard errors at CNR=20 to 100, `cnr_ci95` covers 0.80 to 0.93, and
+no diagnostic flags it. The matched filter with a template of the feature's
+shape covers 0.91 to 0.95 there. Narrower features lose more; lower exponents
+were not measured.
+
+The noise interval also assumes Gaussian noise, whose fourth moment sets the
+chi-squared width. Under white noise with heavier tails the noise level
+scatters more than the interval allows. For Student-t noise scaled to unit
+variance, on the peak estimator at N=256 and 512, noise alone or with a
+Gaussian feature at CNR=20, `noise_ci95` covers 0.90 to 0.91 at 10 degrees of
+freedom, 0.77 to 0.82 at 5, and 0.40 to 0.50 at 3, and `cnr_ci95` at CNR=20
+covers about as often. The amplitude standard error still matches the scatter
+of the amplitude (0.98 to 1.05 at 3 to 10 degrees of freedom), so the shortfall
+comes from the noise term
+(`scripts/validate_interval_coverage.py --checks 5`, 2000 trials per
+condition).
 
 Under shot noise the default intervals assume one noise level and are too
 narrow: with a background of 10 counts and CNR 20, the CNR interval covers 0.84
@@ -601,20 +623,20 @@ trial was skipped for insufficient signal range.
 
 | Regime | Flag rate | Median gain | Median read |
 | --------------------------------------- | ------------------ | ---------------- | ----------- |
-| White noise (truth: gain 0, read 1) | 2--7% (nominal 5%) | -0.004 to +0.007 | 0.99--1.00 |
-| Poisson counts (truth: gain 1, read 0) | 100% | 0.95--1.02 | -- |
+| White noise (nominal: gain 0, read 1) | 2--7% (stated 5% level) | -0.004 to +0.007 | 0.99--1.00 |
+| Poisson counts (nominal: gain 1, read 0) | 100% | 0.95--1.02 | -- |
 
-On white noise the false-positive rate is consistent with the 5% test level
-and the fitted parameters recover the truth. On Poisson data the test fired in
-all 100 trials at these conditions, the fitted gain is within 5% of the true
-value, and the derived peak SNR tracks the true peak signal-to-noise ratio
-(ratio 0.99 to 1.03 across N and CNR). For a 100-photon Poisson peak on a
-background of 0 to 100 photons, a 100-photon dip on 300, or a detector offset
-of 0 to 1000 counts with read noise 2, the median ratio stays within 0.99 to
-1.03 (200 trials each).
+On white noise the false-positive rate is consistent with the 5% test level and
+the fitted parameters recover the nominal ones. On Poisson data the test fired
+in all 100 trials at these conditions, the fitted gain is within 5% of the
+nominal gain, and the derived peak SNR tracks the nominal peak signal-to-noise
+ratio (ratio 0.99 to 1.03 across N and CNR). For a 100-photon Poisson peak on a
+background of 0 to 100 photons, a 100-photon dip on 300, or a detector offset of
+0 to 1000 counts with read noise 2, the median ratio stays within 0.99 to 1.03
+(200 trials each).
 
 Under a detector offset the fitted read floor clips at zero, so the fitted
-variance that sets the intervals is too large and the intervals are
+noise variance that sets the intervals is too large and the intervals are
 conservative: `amplitude_se` is 1.8 times the observed scatter at a 100-count
 offset and 4.3 times at 1000 counts. `cnr` itself is unaffected by an offset.
 
