@@ -156,8 +156,9 @@ Two alternatives are available:
   template to a peak of 1 to read the amplitude, and the CNR, in signal units.
   The template is mean-subtracted before the projection, so it is negative away
   from the target, and any other feature in the profile shifts the amplitude in
-  proportion to the area under that feature; a neighbor of the same sign lowers
-  it. For a Gaussian target of width 10 samples (the width sigma is the
+  proportion to the area under that feature (less for a neighbor under the
+  taper ramps near the profile edges); a neighbor of the same sign lowers
+  it. For a Gaussian target of width 10 samples (the width σ is the
   Gaussian's standard deviation) in a record of 512, a neighbor of the same
   width and height 6 widths or more away lowers the amplitude by about 9%, and
   one three times as high by about 26%. For equal heights the shift grows with
@@ -370,23 +371,23 @@ Two tools address this:
   `lowfreq_offpeak_ratio`) is true when the RMS deviation of the off-peak
   low-frequency structure about its own median exceeds 2.5 times the noise RMS.
   It marks profiles where the reported `cnr` may reflect baseline power rather
-  than the peak. The flag is set on the peak and generalized-Gaussian methods
-  and is not set on the matched-filter estimator, where the template defines
-  the signal.
+  than the peak. The flag is set for the peak estimator and the
+  generalized-Gaussian fit and not for the matched-filter estimator, where the
+  template defines the signal.
 - `roi` restricts the estimate to a window around the peak, removing off-center
   baseline structure. Pass explicit `(start, stop)` bounds, or `"auto"` to size
   a window to the peak. `"auto"` locates the largest feature, so pass explicit
-  bounds when an off-center baseline is larger than the peak of interest.
-  For a feature of width 3 samples or more, `"auto"` makes the window about 2.1 to
-  3 FWHM wide (never under 17 samples). That is narrower than the 5.4 FWHM the
-  peak method's edge baseline needs to read within 0.1% (see
-  [Amplitude estimation](#amplitude-estimation)). For a centered Gaussian of
-  width 10 to 40 samples in a record of 512 at CNR 20, the peak method reads the
-  amplitude 12% to 16% low with `"auto"`, while on the full record it reads
-  within 2%. In the same simulation, explicit bounds 5.4 FWHM wide and the
-  matched filter with `"auto"` both read within 1%. At CNR 5 the explicit
-  bounds read 3% to 6% high at widths 5 to 20, and the matched filter with
-  `"auto"` within 3% (`scripts/validate_roi_auto.py`).
+  bounds when an off-center baseline is larger than the peak of interest. For a
+  feature of width 3 samples or more, `"auto"` makes the window about 2.1 to 3
+  FWHM wide (never under 17 samples). That is narrower than the 5.4 FWHM the
+  peak method's edge baseline needs to read within 0.1% (see [Amplitude
+  estimation](#amplitude-estimation)). For a centered Gaussian of width 10 to 40
+  samples in a record of 512 at CNR 20, the peak method reads the amplitude 12%
+  to 16% low with `"auto"`, while on the full record it reads within 2%. In the
+  same simulation, explicit bounds 5.4 FWHM wide and the matched filter with
+  `"auto"` both read within 1%. At CNR 5 the explicit bounds read 3% to 6% high
+  at widths 5 to 20, and the matched filter with `"auto"` within 3%
+  (`scripts/validate_roi_auto.py`).
 
 This guard is calibrated for smooth, low-order baselines. Broadband structured
 background is a different problem. The residual speckle and fringe field left
@@ -415,7 +416,7 @@ advanced inspection.
 | -------------- | ---------------------- | --------------------------------------------------- |
 | `cnr` | `float` | Estimated contrast-to-noise ratio |
 | `cnr_ci95` | `tuple[float, float]` | 95% confidence interval on CNR |
-| `amplitude` | `float` | Signal amplitude estimate (signed for every estimator: negative for a dip, and for the matched-filter estimator also for a feature of the opposite sign to the template) |
+| `amplitude` | `float` | Signal amplitude estimate (signed for every estimator: the peak estimator and the generalized-Gaussian fit read a dip as negative, and the matched-filter estimator reads a feature of the opposite sign to the template as negative) |
 | `amplitude_se` | `float` | Standard error of the amplitude estimate |
 | `amplitude_snr` | `float` (property) | Matched-filter SNR (amplitude over its standard error); NaN for the peak estimator and the generalized-Gaussian fit |
 | `noise_rms` | `float` | RMS noise from the high-frequency spectral region |
@@ -513,25 +514,23 @@ the CNR reads 0.95 (matched filter), 0.96 (generalized Gaussian), and 0.92
 nominal value.
 
 Narrower records cut into the feature itself. For a centered Gaussian in a
-record of +/-k widths (records of 16 to 52 points; 6000 profiles
-per condition, 2000 for each of three record designs, from
+record of +/-k widths (records of 16 to 52 points; 6000 profiles per condition,
+2000 for each of three record designs, from
 `scripts/validate_record_width.py --trials 2000`; one of the designs runs at
 +/-1.6, 2.4, and 3.6 widths for k = 1.5, 2.5, and 3.5), the generalized Gaussian
-fit reads the median CNR within about 3% of the simulated value down to
-k = 2.5 from CNR=8 (0.99 to 1.03), and down to k = 2 from CNR=21 (0.96 at
-CNR=13). At CNR=5 it reads 0.97 to 1.04 of the simulated value from k = 2.5
-to 4. The medians include the profiles whose fit falls back to the peak
-method: at k = 2.5, 16% of fits fall back at CNR=5 and 7% at CNR=8, against
-6% and 1% at k = 3. Where that share matters, k = 3 is the safer limit. Below
-k = 2 the fit cannot separate amplitude, baseline, and shape. More fits run
-away into a flat top as wide as the record and are refused, and the refused
-fits fall back to the peak method. At k = 1.5 the median reads 0.63 to 0.81
-of the simulated value from CNR=5 to 34, and 20% to 36% of fits fall back.
-The peak method reads its edge baseline
-on the feature's tails whenever k is below about 4: its noiseless read is about
-0.97, 0.94, 0.89, 0.80, 0.66, and 0.47 of the nominal amplitude at k = 4, 3.5, 3,
-2.5, 2, and 1.5 (issue #37). The matched filter does not use the baseline
-margin.
+fit reads the median CNR within about 3% of the nominal value down to k = 2.5
+from CNR=8 (0.99 to 1.03), and down to k = 2 from CNR=21 (0.96 at CNR=13). At
+CNR=5 it reads 0.97 to 1.04 of the nominal value from k = 2.5 to 4. The medians
+include the profiles whose fit falls back to the peak method: at k = 2.5, 16% of
+fits fall back at CNR=5 and 7% at CNR=8, against 6% and 1% at k = 3. Where that
+share matters, k = 3 is the safer limit. Below k = 2 the fit cannot separate
+amplitude, baseline, and shape. More fits run away into a flat top as wide as
+the record and are refused, and the refused fits fall back to the peak method.
+At k = 1.5 the median reads 0.63 to 0.81 of the nominal value from CNR=5 to 34,
+and 20% to 36% of fits fall back. The peak method reads its edge baseline on the
+feature's tails whenever k is below about 4: its noiseless read is about 0.97,
+0.94, 0.89, 0.80, 0.66, and 0.47 of the nominal amplitude at k = 4, 3.5, 3, 2.5,
+2, and 1.5 (issue #37). The matched filter does not use the baseline margin.
 
 ### Precision
 
@@ -565,7 +564,7 @@ The reported standard errors match the trial-to-trial scatter: their ratio is
 amplitude on the peak and matched-filter methods. Two limits remain. On the
 peak method at CNR=2 the maximum of the noisy reconstruction biases the CNR
 10--19% high, which no standard error can absorb; below CNR=3 the matched
-filter is the better choice. On the generalized-Gaussian method at CNR=2 the
+filter is the better choice. For the generalized-Gaussian fit at CNR=2 the
 fit covariance understates the amplitude scatter (their ratio is 0.83),
 so the interval covers 0.92 to 0.93 instead of 0.95.
 
@@ -583,22 +582,25 @@ matched filter does not use this baseline and covers 0.94 to 0.95 in all three
 cases, so use it, or `roi` bounds that leave margin on both sides of the
 feature, when the feature is near the edge of the profile.
 
-The figures are also for a Gaussian feature. A feature with a cusp at its peak
-(a generalized Gaussian with exponent below 2) has power above the signal/noise
-boundary that the low-pass reconstruction drops, so the peak estimator reads it
-1% to 3% low. At CNR=20 to 100 that is several standard errors: for a centered
-feature of width 20 samples at N=512, `cnr_ci95` covers 0.80 to 0.93, and no
-diagnostic flags it (issue #38). The matched filter with a template of the
-feature's shape covers 0.91 to 0.95 there.
+The figures are also for a Gaussian feature. A feature with a sharper peak than
+a Gaussian (a generalized Gaussian with exponent below 2) has power above the
+signal/noise boundary that the low-pass reconstruction drops, so the peak
+estimator reads it low. Issue #38 measured exponents 1.3 and 1.5 for a centered
+feature with width parameter 20 samples at N=512: the read is 1% to 3% low, one
+to five standard errors at CNR=20 to 100, `cnr_ci95` covers 0.80 to 0.93, and
+no diagnostic flags it. The matched filter with a template of the feature's
+shape covers 0.91 to 0.95 there. Narrower features lose more; lower exponents
+were not measured.
 
 The noise interval also assumes Gaussian noise, whose fourth moment sets the
 chi-squared width. Under white noise with heavier tails the noise level
 scatters more than the interval allows. For Student-t noise scaled to unit
-variance, at N=256 and 512, noise alone or with a Gaussian feature at CNR=20,
-`noise_ci95` covers 0.90 to 0.91 at 10 degrees of freedom, 0.77 to 0.82 at 5,
-and 0.40 to 0.50 at 3, and `cnr_ci95` at CNR=20 covers about as often. The
-amplitude standard error still matches the scatter of the amplitude (0.97 to
-1.06), so the shortfall comes from the noise term
+variance, on the peak estimator at N=256 and 512, noise alone or with a
+Gaussian feature at CNR=20, `noise_ci95` covers 0.90 to 0.91 at 10 degrees of
+freedom, 0.77 to 0.82 at 5, and 0.40 to 0.50 at 3, and `cnr_ci95` at CNR=20
+covers about as often. The amplitude standard error still matches the scatter
+of the amplitude (0.98 to 1.05 at 3 to 10 degrees of freedom), so the shortfall
+comes from the noise term
 (`scripts/validate_interval_coverage.py --checks 5`, 2000 trials per
 condition).
 

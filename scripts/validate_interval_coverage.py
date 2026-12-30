@@ -23,8 +23,8 @@ Five checks, all with seeded generators:
 
 1. ``noise_ci95`` coverage of the nominal noise level on white Gaussian noise,
    alone and with a Gaussian feature, over profile length.
-2. ``cnr_ci95`` coverage and relative width on each amplitude estimator, with the
-   calibration ratios (mean reported standard error over empirical standard
+2. ``cnr_ci95`` coverage and relative width on each amplitude estimator, with
+   the calibration ratios (mean reported standard error over empirical standard
    deviation) of the amplitude, the noise level, and the CNR.
 3. The same quantities under Poisson shot noise, where the white-noise forms
    do not apply, with and without ``estimate_noise_model``. With it, the
@@ -436,7 +436,7 @@ def check_heavy_tailed_noise(n_trials, lengths=None, width_to_length=WIDTH_TO_LE
     print(f"Gaussian feature of width {width_to_length:.4f} N, peak estimator, "
           f"{n_trials} trials per cell; df inf is Gaussian noise; CNR 0 is noise alone")
     print("=" * 100)
-    print(f"{'N':>5} {'CNR':>4} {'df':>4} {'med s/true':>10} {'rel sd':>7} "
+    print(f"{'N':>5} {'CNR':>4} {'df':>4} {'med s/nom':>10} {'rel sd':>7} "
           f"{'implied':>8} {'nu':>7} {'noise cov':>9} {'amp SE/SD':>9} {'CNR cov':>8}")
     total = len(lengths) * len(cnr_values) * len(STUDENT_DFS)
     done, lines = 0, []

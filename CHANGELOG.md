@@ -51,8 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the generalized-Gaussian fit, and the table only for the peak estimator.
 - `template`: the docstring says, as README "Amplitude estimation" does, that
   another feature in the profile shifts the matched-filter amplitude in
-  proportion to the area under it, and that explicit `roi` bounds that exclude
-  it remove the shift.
+  proportion to the area under it (less under the taper ramps), and that
+  explicit `roi` bounds that exclude it remove the shift.
 - `CNREstimate.amplitude_snr` and the matched-filter comment in `fft_cnr`: the
   matched filter weights the projection flat, so it is not whitened, and with a
   taper, the default, its white-noise variance is at least that of the untapered
@@ -107,19 +107,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   peak estimator and the generalized-Gaussian fit, which both still report; they
   said the errors were not exposed. The photon-transfer fit's docstring places
   the boundary bin in the residual's band.
-- The README, `docs/quickstart.md`, the docstrings, and the comments use one
-  set of terms: "nominal" for a simulation's input value in place of "true"
-  (defined at first use in the README), "noise variance" where a bare
-  "variance" could be read otherwise, "width" for a feature's width in place of
-  "SD" or "standard deviation" (for a Gaussian the width sigma is its standard
-  deviation), "estimator" for the three amplitude options in place of "path"
-  ("peak estimator", "matched-filter estimator", "generalized-Gaussian fit"),
-  and "noise-induced CNR floor" in place of "false floor". Argument names and
-  diagnostics keys do not change.
+- The README, `docs/quickstart.md`, and the docstrings and comments in
+  `src/fft_cnr/core.py` use one set of terms: "nominal" for a simulation's input
+  value in place of "true" (defined at first use in the README), "noise
+  variance" where a bare "variance" could be read otherwise, "width" for a
+  feature's width in place of "SD" or "standard deviation" (for a Gaussian the
+  width σ is its standard deviation), "estimator" for the three amplitude
+  options in place of "path" ("peak estimator", "matched-filter estimator",
+  "generalized-Gaussian fit"), and "noise-induced CNR floor" in place of "false
+  floor". Argument names and diagnostics keys do not change.
 - README "Confidence intervals": the figures are for a Gaussian feature. A
-  feature with a cusp at its peak reads 1% to 3% low on the peak estimator,
-  and `cnr_ci95` covers 0.80 to 0.93 at CNR 20 to 100 (issue #38). The noise
-  interval assumes Gaussian noise: under Student-t noise with 10, 5, and 3
+  feature with a sharper peak than a Gaussian (generalized-Gaussian exponents
+  1.3 and 1.5 in issue #38) reads 1% to 3% low on the peak estimator, and
+  `cnr_ci95` covers 0.80 to 0.93 at CNR 20 to 100. The noise interval assumes
+  Gaussian noise: on the peak estimator under Student-t noise with 10, 5, and 3
   degrees of freedom it covers 0.90 to 0.91, 0.77 to 0.82, and 0.40 to 0.50,
   while the amplitude standard error still matches the amplitude scatter.
 

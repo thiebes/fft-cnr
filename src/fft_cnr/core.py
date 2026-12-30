@@ -134,15 +134,14 @@ class CNREstimate:
     amplitude_se : float
         Standard error of the amplitude estimate (NaN if unavailable). For the
         matched-filter estimator it is the exact standard error of the
-        projection; for the default peak estimator, the exact standard error
-        of the read given its location (the low-pass reconstruction at the
-        peak minus the edge baseline). Both use white noise of level
-        ``noise_rms``, or the fitted photon-transfer variance when
-        ``estimate_noise_model`` finds signal-dependent noise. For the
-        generalized-Gaussian fit it comes from
-        the fit covariance, which understates the scatter near CNR 2. The peak
-        value is conditional on the read location, which moves under noise at
-        low CNR, and at any CNR for a feature at the profile edge; it also
+        projection; for the default peak estimator, the exact standard error of
+        the read given its location (the low-pass reconstruction at the peak
+        minus the edge baseline). Both use white noise of level ``noise_rms``,
+        or the fitted photon-transfer variance when ``estimate_noise_model``
+        finds signal-dependent noise. For the generalized-Gaussian fit it comes
+        from the fit covariance, which understates the scatter near CNR 2. The
+        peak value is conditional on the read location, which moves under noise
+        at low CNR, and at any CNR for a feature at the profile edge; it also
         omits the baseline bias described under ``cnr_ci95``. It feeds
         ``cnr_ci95`` but is not exposed through ``amplitude_snr``.
     noise_rms : float
@@ -1013,8 +1012,9 @@ def fft_cnr(
         If None, amplitude is estimated using the method specified by
         ``fit_model`` (default: ``"peak"``). The template is mean-subtracted
         before the projection, so any other feature in the profile shifts the
-        amplitude in proportion to the area under that feature; set ``roi`` to
-        explicit bounds that exclude such a neighbor and its tails.
+        amplitude in proportion to the area under that feature (less for a
+        neighbor under the taper ramps); set ``roi`` to explicit bounds that
+        exclude such a neighbor and its tails.
     fit_model : str or None
         Amplitude estimation method when no template is provided.
         ``"peak"`` (default) applies a spectral low-pass filter and
@@ -1058,7 +1058,7 @@ def fft_cnr(
         Restrict the estimate to a region of interest. ``None`` (default)
         uses the full profile. A ``(start, stop)`` index pair estimates on
         that slice. ``"auto"`` locates the largest feature (peak or dip) and
-        takes a window scaled to its own width (about +/- 2.5 sigma). Windowing
+        takes a window scaled to its own width (about +/- 2.5 widths). Windowing
         removes off-center low-frequency baseline structure that would otherwise
         be counted as signal; the chosen bounds are reported in
         ``diagnostics["roi"]``. ``"auto"`` locates the largest feature, so when
@@ -1067,10 +1067,11 @@ def fft_cnr(
     return_bandpassed_noise : bool
         If True, include the bandpassed noise array in diagnostics.
     estimate_noise_model : bool
-        If True, fit the photon-transfer relation (var = gain * signal +
-        read**2) to the residual, test the fitted gain for significance
-        against a null calibrated through this same pipeline, and attach
-        the result as ``noise_model``.  Works with every amplitude method.
+        If True, fit the photon-transfer relation (noise variance = gain *
+        signal + read**2) to the residual, test the fitted gain for
+        significance against a null calibrated through this same pipeline, and
+        attach the result as ``noise_model``.  Works with every amplitude
+        method.
         When the gain is significant (``signal_dependent`` True), the fitted
         variance replaces the white-noise forms in ``noise_ci95``,
         ``amplitude_se`` (peak and matched-filter estimators), and
@@ -1097,8 +1098,8 @@ def fft_cnr(
         NaN for the matched-filter (``template``) estimator, where the template
         defines the signal and the off-peak statistic does not apply.
 
-        The peak method, and the generalized-Gaussian method when its fit
-        falls back to the peak read, also carry ``amplitude_sign_ambiguous``:
+        The peak estimator, and the generalized-Gaussian fit when it falls
+        back to the peak read, also carry ``amplitude_sign_ambiguous``:
         true when an opposite-sign excursion of more than half the chosen
         feature's magnitude rivals it, so the largest-magnitude read could
         switch features (and flip the amplitude sign) under noise. It is False
