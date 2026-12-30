@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The `docs` extra installs only on Python 3.13 and later. docutils 0.23.1
+  and later fix two advisories, TeX injection in the LaTeX writer and
+  unescaped image alt text in the HTML writers, and the first Sphinx release
+  that accepts them, 9.2.0, needs Python 3.13. The lockfile now holds only
+  docutils 0.23.2. The package itself still supports Python 3.10.
+
 ### Documentation
 
 Corrections to docstrings, code comments, and the README, so that they
