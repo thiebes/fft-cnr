@@ -583,6 +583,25 @@ matched filter does not use this baseline and covers 0.94 to 0.95 in all three
 cases, so use it, or `roi` bounds that leave margin on both sides of the
 feature, when the feature is near the edge of the profile.
 
+The figures are also for a Gaussian feature. A feature with a cusp at its peak
+(a generalized Gaussian with exponent below 2) has power above the signal/noise
+boundary that the low-pass reconstruction drops, so the peak estimator reads it
+1% to 3% low. At CNR=20 to 100 that is several standard errors: for a centered
+feature of width 20 samples at N=512, `cnr_ci95` covers 0.80 to 0.93, and no
+diagnostic flags it (issue #38). The matched filter with a template of the
+feature's shape covers 0.91 to 0.95 there.
+
+The noise interval also assumes Gaussian noise, whose fourth moment sets the
+chi-squared width. Under white noise with heavier tails the noise level
+scatters more than the interval allows. For Student-t noise scaled to unit
+variance, at N=256 and 512, noise alone or with a Gaussian feature at CNR=20,
+`noise_ci95` covers 0.90 to 0.91 at 10 degrees of freedom, 0.77 to 0.82 at 5,
+and 0.40 to 0.50 at 3, and `cnr_ci95` at CNR=20 covers about as often. The
+amplitude standard error still matches the scatter of the amplitude (0.97 to
+1.06), so the shortfall comes from the noise term
+(`scripts/validate_interval_coverage.py --checks 5`, 2000 trials per
+condition).
+
 Under shot noise the default intervals assume one noise level and are too
 narrow: with a background of 10 counts and CNR 20, the CNR interval covers 0.84
 (matched filter) and 0.82 (peak). With `estimate_noise_model=True` the detector

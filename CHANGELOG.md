@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   estimate falls back to the peak read, and is False on a kept fit even beside
   an opposite-sign rival that sets it on the peak method. A test also pins the
   rounding of the default Welch segment length to an even number.
+- `scripts/validate_interval_coverage.py --checks 5`: coverage of `noise_ci95`
+  and `cnr_ci95`, and the ratio of the amplitude standard error to the
+  amplitude scatter, under white Student-t noise scaled to unit variance.
 
 ### Changed
 
@@ -110,6 +113,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ("peak estimator", "matched-filter estimator", "generalized-Gaussian fit"),
   and "noise-induced CNR floor" in place of "false floor". Argument names and
   diagnostics keys do not change.
+- README "Confidence intervals": the figures are for a Gaussian feature. A
+  feature with a cusp at its peak reads 1% to 3% low on the peak estimator,
+  and `cnr_ci95` covers 0.80 to 0.93 at CNR 20 to 100 (issue #38). The noise
+  interval assumes Gaussian noise: under Student-t noise with 10, 5, and 3
+  degrees of freedom it covers 0.90 to 0.91, 0.77 to 0.82, and 0.40 to 0.50,
+  while the amplitude standard error still matches the amplitude scatter.
 
 None of these corrections changes a computed value.
 

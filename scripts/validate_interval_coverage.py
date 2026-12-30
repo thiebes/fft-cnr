@@ -19,11 +19,11 @@ The ``welch`` rule is kept for comparison only: its columns pair the old
 degrees of freedom with the amplitude standard errors the package reports now,
 so they do not reproduce an earlier release.
 
-Four checks, all with seeded generators:
+Five checks, all with seeded generators:
 
-1. ``noise_ci95`` coverage of the true noise level on white Gaussian noise,
+1. ``noise_ci95`` coverage of the nominal noise level on white Gaussian noise,
    alone and with a Gaussian feature, over profile length.
-2. ``cnr_ci95`` coverage and relative width on each amplitude path, with the
+2. ``cnr_ci95`` coverage and relative width on each amplitude estimator, with the
    calibration ratios (mean reported standard error over empirical standard
    deviation) of the amplitude, the noise level, and the CNR.
 3. The same quantities under Poisson shot noise, where the white-noise forms
@@ -33,6 +33,11 @@ Four checks, all with seeded generators:
 4. Over a grid of background level and CNR under shot noise, how often that
    variance is applied, how often the detector declines to fit, and the
    coverage in each subset, against two reference noise levels.
+5. ``noise_ci95`` coverage, the amplitude calibration ratio, and ``cnr_ci95``
+   coverage under white noise with heavier tails than a Gaussian (Student-t
+   noise scaled to unit variance). The chi-squared interval assumes the fourth
+   moment of Gaussian noise, so heavier tails widen the scatter of the noise
+   level beyond what the interval allows.
 
 The CNR interval is rebuilt from public fields with the delta-method formula
 of ``fft_cnr``::
@@ -49,7 +54,8 @@ Usage:
     uv run python scripts/validate_interval_coverage.py --trials 200   # quick
     uv run python scripts/validate_interval_coverage.py --checks 1 3
     uv run python scripts/validate_interval_coverage.py --checks 1 2 --lengths 28 40 52 \
-        --width-to-length 0.125   # short records spanning +/-4 standard deviations
+        --width-to-length 0.125   # short records spanning +/-4 widths
+    uv run python scripts/validate_interval_coverage.py --checks 5   # Student-t noise
 """
 
 import argparse
@@ -65,6 +71,8 @@ from _signals import METHODS, _gaussian
 from fft_cnr import fft_cnr
 
 RULES = ["welch", "taper", "band", "exact"]
+# Degrees of freedom of the Student-t noise in check 5; infinity is Gaussian noise.
+STUDENT_DFS = [3, 5, 10, 30, np.inf]
 TUKEY_ALPHA = 0.25
 # Feature width as a fraction of the record, 25 samples at N = 512.
 WIDTH_TO_LENGTH = 25.0 / 512.0
@@ -142,12 +150,22 @@ def _collect(profiles, method, noise_model=False):
 
 def _profiles(spec, seeds):
     """Profiles of one cell. spec is ("white", (N, cnr, width)) or
-    ("shot", (N, background, bl_cnr, width)); each seed gives one draw."""
+    ("shot", (N, background, bl_cnr, width)) or ("student", (N, cnr, width,
+    df)); each seed gives one draw."""
     kind, params = spec
     if kind == "white":
         N, true_cnr, width = params
         for seed in seeds:
             yield _gaussian(N, float(true_cnr), width, 1.0, seed)
+        return
+    if kind == "student":
+        N, true_cnr, width, df = params
+        grid = np.arange(N, dtype=float)
+        clean = float(true_cnr) * np.exp(-0.5 * ((grid - (N - 1) / 2.0) / width) ** 2)
+        scale = np.sqrt((df - 2.0) / df)  # unit variance
+        for seed in seeds:
+            rng = np.random.default_rng(seed)
+            yield clean + scale * rng.standard_t(df, N), clean
         return
     N, background, bl_cnr, width = params
     grid = np.arange(N, dtype=float)
@@ -409,20 +427,54 @@ def check_shot_grid(n_trials):
     print()
 
 
+def check_heavy_tailed_noise(n_trials, lengths=None, width_to_length=WIDTH_TO_LENGTH):
+    lengths = lengths or [256, 512]
+    cnr_values = [0, 20]
+    print("=" * 100)
+    print("Check 5: coverage under white Student-t noise of unit variance "
+          "(stated level 0.95)")
+    print(f"Gaussian feature of width {width_to_length:.4f} N, peak estimator, "
+          f"{n_trials} trials per cell; df inf is Gaussian noise; CNR 0 is noise alone")
+    print("=" * 100)
+    print(f"{'N':>5} {'CNR':>4} {'df':>4} {'med s/true':>10} {'rel sd':>7} "
+          f"{'implied':>8} {'nu':>7} {'noise cov':>9} {'amp SE/SD':>9} {'CNR cov':>8}")
+    total = len(lengths) * len(cnr_values) * len(STUDENT_DFS)
+    done, lines = 0, []
+    for N in lengths:
+        for true_cnr in cnr_values:
+            for df in STUDENT_DFS:
+                width = width_to_length * N
+                spec = (("white", (N, true_cnr, width)) if np.isinf(df)
+                        else ("student", (N, true_cnr, width, df)))
+                s = _summarize(_run_cell(spec, "peak", n_trials), 1.0, float(true_cnr))
+                exact = s["exact"]
+                amp = f"{s['amp_se_ratio']:>9.2f}" if true_cnr else f"{'--':>9}"
+                cnr_cov = f"{exact['cnr_coverage']:>8.3f}" if true_cnr else f"{'--':>8}"
+                lines.append(
+                    f"{N:>5} {true_cnr:>4} {df:>4.0f} {s['sigma_ratio']:>10.3f} "
+                    f"{s['sigma_rsd']:>7.4f} {s['implied_dof']:>8.0f} "
+                    f"{exact['mean_dof']:>7.1f} {exact['noise_coverage']:>9.3f} {amp} {cnr_cov}"
+                )
+                done += 1
+                _progress(done, total)
+    print("\n".join(lines))
+    print()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trials", type=int, default=2000,
                         help="Monte Carlo trials per cell")
     parser.add_argument("--grid-trials", type=int, default=200,
                         help="trials per cell for check 4 (runs the noise-model detector)")
-    parser.add_argument("--checks", type=int, nargs="+", default=[1, 2, 3, 4],
-                        choices=[1, 2, 3, 4], help="which checks to run")
+    parser.add_argument("--checks", type=int, nargs="+", default=[1, 2, 3, 4, 5],
+                        choices=[1, 2, 3, 4, 5], help="which checks to run")
     parser.add_argument("--lengths", type=int, nargs="+", default=None,
-                        help="profile lengths for checks 1 and 2 (overrides the defaults)")
+                        help="profile lengths for checks 1, 2, and 5 (overrides the defaults)")
     parser.add_argument("--width-to-length", type=float, default=WIDTH_TO_LENGTH,
-                        help="Gaussian standard deviation over profile length for "
-                             "checks 1 and 2; 0.125 gives a record spanning +/-4 "
-                             "standard deviations")
+                        help="Gaussian width (its standard deviation) over profile "
+                             "length for checks 1, 2, and 5; 0.125 gives a record "
+                             "spanning +/-4 widths")
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1),
                         help="worker processes (1 runs serially)")
     args = parser.parse_args()
@@ -437,6 +489,8 @@ def main():
         check_shot_noise(args.trials)
     if 4 in args.checks:
         check_shot_grid(args.grid_trials)
+    if 5 in args.checks:
+        check_heavy_tailed_noise(args.trials, args.lengths, args.width_to_length)
 
 
 if __name__ == "__main__":
