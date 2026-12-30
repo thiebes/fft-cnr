@@ -10,32 +10,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Tests that pin the documented scope of `amplitude_sign_ambiguous`: it is
-  evaluated when a generalized-Gaussian fit falls back to the peak read, and
-  is False on a kept fit even beside an opposite-sign rival that sets it on
-  the peak method. A test also pins the rounding of the default Welch segment
-  length to an even number.
+  evaluated when a generalized-Gaussian fit fails or is refused and the
+  estimate falls back to the peak read, and is False on a kept fit even beside
+  an opposite-sign rival that sets it on the peak method. A test also pins the
+  rounding of the default Welch segment length to an even number.
 
 ### Changed
 
-- The `docs` extra installs only on Python 3.13 and later. Sphinx and
-  myst-parser depend on docutils, whose releases from 0.23.1 fix two
-  advisories (TeX injection in the LaTeX writer and unescaped image alt text
-  in the HTML writers), and Sphinx 9.2.0, the first release that accepts
-  docutils 0.23, needs Python 3.13. The lockfile now holds only docutils
-  0.23.2. The docs workflow runs Sphinx on Python 3.13 explicitly, and
-  `CONTRIBUTING.md` gives the command that builds the documentation. The
-  package itself still supports Python 3.10.
+- The `docs` extra installs only on Python 3.13 and later. Sphinx,
+  myst-parser, and pydata-sphinx-theme depend on docutils, whose releases from
+  0.23.1 fix two advisories (TeX injection in the LaTeX writer and unescaped
+  image alt text in the HTML writers), and Sphinx 9.2.0, the first release
+  that accepts docutils 0.23, needs Python 3.13. The lockfile now holds only
+  docutils 0.23.2. The docs workflow runs Sphinx on Python 3.13 explicitly.
+  The package itself still supports Python 3.10.
 
 ### Documentation
 
+- `CONTRIBUTING.md` gives the command that builds the documentation on Python
+  3.13, and the way to keep that build out of the project's `.venv`.
 - `CNREstimate.noise_ci95`: under white Gaussian noise the noise interval is
   exact only with `window="none"`, and there up to a relative offset in the
-  variance of at most 1/N over the boundaries the default `cutoff_guard`
-  allows, because the kept-bin fraction counts the zero-frequency bin and, for
-  even N, the highest-frequency (Nyquist) bin as whole bins. With a taper, the
-  default, the degrees of freedom match the first two moments of the estimate,
-  so the interval is approximate. The docstring called it exact for white
-  Gaussian noise.
+  variance of at most 1/N over the boundaries the knee search can return with
+  the default `cutoff_guard` and `welch_nperseg`, because the kept-bin
+  fraction counts the zero-frequency bin and, for even N, the highest-frequency
+  (Nyquist) bin as whole bins. With a taper, the default, the degrees of
+  freedom match the first two moments of the estimate, so the interval is
+  approximate. A signal-dependent noise model fitted by
+  `estimate_noise_model` replaces the white-noise interval. The docstring
+  called it exact for white Gaussian noise.
 - `CNREstimate.amplitude_snr` and the matched-filter comment in `fft_cnr`: the
   matched filter weights the projection flat, so it is not whitened, and with
   a taper, the default, its white-noise variance is at least that of the
@@ -69,11 +72,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Degrees of freedom of the noise interval (the docstring of the helper that
   computes them): the calculation omits the level subtracted before the taper.
   For white noise and the default taper (Tukey, `tukey_alpha=0.25`), over the
-  boundaries the default knee search can return, the omission moves the
-  degrees of freedom by under 0.6% from N = 28, under 0.25% from N = 64, and
-  under 0.01% from N = 128. Without a taper it leaves them unchanged, and with
-  the Hann window from N = 24. The docstring gave at most about 1% and under
-  0.3%.
+  boundaries the knee search can return with the default `cutoff_guard` and
+  `welch_nperseg`, the omission moves the degrees of freedom by under 0.6%
+  from N = 28, under 0.25% from N = 64, and under 0.01% from N = 128. Without
+  a taper it leaves them unchanged, and with the Hann window, over the same
+  boundaries, from N = 24. The docstring gave looser bounds (at most about 1%
+  from N = 28 and under 0.3% from N = 128) without these conditions.
 - `lowfreq_offpeak_ratio` (`fft_cnr` Returns, the helper that computes it, and
   README "Low-frequency baseline and structured background"): the statistic is
   the RMS deviation of the off-peak samples of the low-pass reconstruction
@@ -83,8 +87,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the RMS of the off-peak structure, which on the demeaned profile would be
   large even for a clean peak at high CNR.
 - The comment on the intervals' per-sample variance, the docstring of
-  `scripts/validate_interval_coverage.py`, and two test docstrings no longer
-  call the white-noise forms exact or the matched filter efficient.
+  `scripts/validate_interval_coverage.py`, and a test docstring no longer call
+  the white-noise forms exact or the matched filter efficient. Two other test
+  docstrings say that `amplitude_snr` does not use the peak-path and
+  generalized-Gaussian standard errors, which both paths still report; they
+  said the errors were not exposed. The photon-transfer fit's docstring places
+  the boundary bin in the residual's band.
 
 None of these corrections changes a computed value.
 

@@ -1224,7 +1224,8 @@ class TestAmplitudeSNR:
         assert np.isnan(result.amplitude_snr)
 
     def test_nan_on_generalized_gaussian_path(self):
-        """The fit-residual SE is a different object, so it is not exposed."""
+        """The fit-residual SE is a different object, so amplitude_snr does not
+        use it."""
         rng = np.random.default_rng(42)
         N = 256
         x = np.arange(N, dtype=float)
@@ -1524,7 +1525,8 @@ class TestLowFreqBaseline:
 
     @staticmethod
     def _peak_and_dip():
-        """A peak beside a deeper opposite-sign dip of the same width."""
+        """A peak beside a deeper opposite-sign dip of the same width, with
+        seeded white noise of SD 0.5."""
         rng = np.random.default_rng(0)
         x = np.arange(TestLowFreqBaseline.N, dtype=float)
         peak = 5.0 * np.exp(-0.5 * ((x - 100.0) / 6.0) ** 2)
@@ -1701,11 +1703,19 @@ class TestLowFreqBaseline:
         assert fit.diagnostics["amplitude_method"] == "generalized_gaussian_fit"
         assert fit.diagnostics["amplitude_sign_ambiguous"] is False
 
-    def test_sign_ambiguous_evaluated_on_generalized_gaussian_fallback(self):
-        """When the fit fails, the estimate falls back to the peak read, and the
-        flag is evaluated on that read."""
+    @pytest.mark.parametrize("outcome", ["fit_fails", "fit_refused"])
+    def test_sign_ambiguous_evaluated_on_generalized_gaussian_fallback(self, outcome):
+        """When the fit fails or is refused, the estimate falls back to the peak
+        read, and the flag is evaluated on that read."""
         y = self._peak_and_dip()
-        with patch("fft_cnr.core.curve_fit", side_effect=RuntimeError("no fit")):
+        if outcome == "fit_fails":
+            fit = patch("fft_cnr.core.curve_fit", side_effect=RuntimeError("no fit"))
+        else:
+            at_bound = np.array([1.0, _GG_CENTER_MIN_TO_LENGTH * self.N, 20.0, 0.0, 2.0])
+            fit = patch("fft_cnr.core.curve_fit", return_value=(at_bound, np.eye(5)))
+        with fit:
             result = fft_cnr(y, fit_model="generalized_gaussian")
         assert result.diagnostics["amplitude_method"] == "generalized_gaussian_fit_fallback"
+        if outcome == "fit_refused":
+            assert result.diagnostics["gaussian_fit_rejection_reason"] == "center_at_bound"
         assert result.diagnostics["amplitude_sign_ambiguous"] is True

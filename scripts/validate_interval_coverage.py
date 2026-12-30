@@ -12,7 +12,8 @@ fields:
   Welch spectrum only locates the knee, so this counts the wrong sample.
 - ``taper``: ``N * mean(w**2)**2 / mean(w**4)`` times the kept-band fraction.
 - ``band``: ``2 * (N/2 + 1 - kc) * mean(w**2)**2 / mean(w**4)``.
-- ``exact``: the quadratic-form value reported in ``diagnostics["dof"]``.
+- ``exact``: the quadratic-form value reported in ``diagnostics["dof"]``,
+  which matches the first two moments of the estimate (exact without a taper).
 
 The ``welch`` rule is kept for comparison only: its columns pair the old
 degrees of freedom with the amplitude standard errors the package reports now,

@@ -49,12 +49,12 @@ dev = [
 # docs extra for 3.13+, and the assets group for 3.11+, so on older Pythons they
 # install nothing. matplotlib pulls in Pillow, whose security fixes (13.0.0 and
 # later) no longer support 3.10. jupyter depends on soupsieve, whose fixed
-# releases need 3.11.5. Sphinx and myst-parser depend on docutils, whose
-# releases from 0.23.1 fix two advisories, and Sphinx 9.2.0, the first release
-# that accepts docutils 0.23, needs 3.13. The other entries of each extra carry
-# the same marker so that an extra installs whole or not at all (sphinx without
-# the theme would break the docs build). The package itself still supports
-# 3.10.
+# releases need 3.11.5. Sphinx, myst-parser, and pydata-sphinx-theme depend on
+# docutils, whose releases from 0.23.1 fix two advisories, and Sphinx 9.2.0, the
+# first release that accepts docutils 0.23, needs 3.13. The other entries of
+# each extra carry the same marker so that an extra installs whole or not at all
+# (sphinx without the theme would break the docs build). The package itself
+# still supports 3.10.
 validation = [
     "jupyter>=1.0; python_full_version >= '3.11.5'",
     "matplotlib>=3.7; python_full_version >= '3.11.5'",

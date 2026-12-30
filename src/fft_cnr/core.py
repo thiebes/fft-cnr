@@ -148,9 +148,11 @@ class CNREstimate:
         noise variance, with the effective degrees of freedom of the estimate
         itself (the tapered, band-limited power of the full record, reported
         as ``diagnostics["dof"]``). Given the signal/noise boundary and white
-        Gaussian noise, the interval is exact with ``window="none"`` apart from
-        a relative offset in the variance of at most 1/N over the boundaries
-        the default ``cutoff_guard`` allows. The offset arises because the
+        Gaussian noise, and with no signal-dependent noise fitted by
+        ``estimate_noise_model``, the interval is exact with ``window="none"``
+        apart from a relative offset in the variance of at most 1/N over the
+        boundaries the knee search can return with the default
+        ``cutoff_guard`` and ``welch_nperseg``. The offset arises because the
         kept-bin fraction that rescales the estimate counts the zero-frequency
         bin and, for even N, the highest-frequency (Nyquist) bin as whole bins,
         though each holds one real spectral component rather than two. With a
@@ -307,10 +309,11 @@ def _noise_band_dof(
     The form ignores the level subtracted before the taper (the record mean,
     or on the Tukey path the edge level), a rank-one change. For white noise
     and the default taper (Tukey, ``tukey_alpha=0.25``), over the boundaries
-    the default knee search can return, omitting the level moves the degrees
-    of freedom by under 0.6% from N = 28, under 0.25% from N = 64, and under
-    0.01% from N = 128. Without a taper it leaves them unchanged at every N,
-    and with the Hann window from N = 24.
+    the knee search can return with the default ``cutoff_guard`` and
+    ``welch_nperseg``, omitting the level moves the degrees of freedom by
+    under 0.6% from N = 28, under 0.25% from N = 64, and under 0.01% from
+    N = 128. Without a taper it leaves them unchanged at every N, and with
+    the Hann window, over the same boundaries, from N = 24.
 
     Parameters
     ----------
@@ -493,7 +496,7 @@ def _fit_photon_transfer(
 ) -> tuple[float, float]:
     """Fit var = gain * signal + read**2 to per-pixel squared residuals.
 
-    The residual carries only the noise power above the spectral cutoff, so
+    The residual carries only the noise power from the spectral cutoff up, so
     the raw slope and intercept are attenuated by the kept band fraction;
     both are corrected with the same ``frac_kept`` convention the noise RMS
     estimate uses, which keeps the two estimators consistent (under white
@@ -1184,10 +1187,10 @@ def fft_cnr(
             fallback_cut_frac=fallback_cut_frac,
         )
 
-    # Per-sample noise variance for the intervals. The white-noise forms
-    # assume white noise; when the detector finds signal-dependent noise, the
-    # fitted photon-transfer variance replaces them in the noise degrees of
-    # freedom and in the amplitude standard error.
+    # Per-sample noise variance for the intervals. The default forms use one
+    # noise level for every sample; when the detector finds signal-dependent
+    # noise, the fitted photon-transfer variance replaces it in the noise
+    # degrees of freedom and in the amplitude standard error.
     variance = None
     if noise_model is not None and noise_model.signal_dependent:
         variance = np.clip(
